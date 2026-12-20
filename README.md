@@ -13,7 +13,7 @@
 | 1 | 土台：Workers・D1・PWA の骨組み・Google ログイン | 実装済み |
 | 2 | 高評価と「ラン用」リストの同期、iPhone ショートカットからの記録 | 実装済み |
 | 3 | Haiku でカテゴリ分け、カテゴリ別・日付順の一覧 | 実装済み |
-| 4 | Takeout の視聴履歴の取り込み（まず手動アップロード、のちにドライブ経由） | これから |
+| 4 | Takeout の視聴履歴の取り込み（まず手動アップロード、のちにドライブ経由） | 手動アップロードは実装済み。ドライブ経由はこれから |
 | 5 | エンジニア系を Gemini で文字起こしし、Claude で要約 | これから |
 | 6 | 要約からクイズを作り、毎日の間隔反復 | これから |
 | 7 | 概要欄に載っている「次の動画」を拾って一覧に出す | これから |
@@ -29,6 +29,7 @@ src/worker/      API（Cloudflare Worker, Hono）
   videos/        動画と「触れた記録」の保存、共有メニューからの記録
   lib/           暗号化などの小物
 src/web/         画面（React の PWA）
+src/shared/      画面と API の両方で使うコード（Takeout の読み取り）
 public/          manifest・Service Worker・アイコン
 migrations/      D1 のテーブル定義
 test/            テスト（Workers のランタイム上で動く）
@@ -36,7 +37,7 @@ test/            テスト（Workers のランタイム上で動く）
 
 ## ご自身でやっていただく準備
 
-アカウント作成、鍵の発行、Cloudflare へのデプロイはご自身の操作になります。今の段階（ステップ1〜3）で必要なのは 1〜5 です。6 はステップ5の前で大丈夫です。
+アカウント作成、鍵の発行、Cloudflare へのデプロイはご自身の操作になります。今の段階（ステップ1〜4）で必要なのは 1〜6 です。7 はステップ5の前で大丈夫です。
 
 ### 1. Google Cloud（ログインと YouTube の読み取り）
 
@@ -111,13 +112,22 @@ npx wrangler secret put CAPTURE_TOKEN    # 控えた値を貼る
 
 YouTube アプリで動画の「共有」→「YT学習に記録」を押すと、「『動画タイトル』を記録しました」と通知が出ます。同じ動画を 10 分以内に 2 回送っても 1 回分として扱います。
 
-### 5. Anthropic Console（ステップ3から）
+### 5. 視聴履歴を取り込む（Google Takeout）
+
+1. [Google Takeout](https://takeout.google.com/) で「選択をすべて解除」し、「YouTube と YouTube Music」だけを選ぶ
+2. 「すべての YouTube データを含めます」で **履歴** だけを残し、「複数の形式」で履歴の形式を **JSON** にする
+3. 書き出しが終わったら zip をダウンロードし、iPhone の「ファイル」アプリで開いて展開する
+4. アプリの「設定」タブ →「watch-history.json を選ぶ」で、`Takeout/YouTube と YouTube Music/履歴/watch-history.json` を選ぶ
+
+ファイルはスマホの中で読み、必要な項目（動画 ID・視聴日時・タイトル・チャンネル名）だけを 500 件ずつ送ります。広告と削除済みの動画は除き、YouTube Music は既定で除きます。取り込む期間は既定で直近 1 年です。同じファイルを何度入れても重複しません。タイトルの取得と分類は次の同期（または「今すぐ同期」）で進みます。
+
+### 6. Anthropic Console（ステップ3から）
 
 1. [Claude Console](https://console.anthropic.com/) でアカウントを作り、前払いのクレジットを入れる（claude.ai の契約とは別）
 2. 「Limits」でワークスペースの月の支出上限を **$10** にする
 3. API キーを作り、`npx wrangler secret put ANTHROPIC_API_KEY` で登録する
 
-### 6. Gemini（ステップ5から）
+### 7. Gemini（ステップ5から）
 
 [Google AI Studio](https://aistudio.google.com/) で API キーを作り、`npx wrangler secret put GEMINI_API_KEY` で登録する。
 
@@ -152,6 +162,8 @@ npm run dev                      # http://localhost:8787 を開く
 | GET / POST | `/api/categories` | セッション | カテゴリと本数の一覧／小分類を追加する（`{"major", "minor"}`） |
 | PATCH | `/api/videos/:id/category` | セッション | 分類を手で直す（`{"major", "minor", "applyToChannel"}`） |
 | POST | `/api/classify` | セッション | 未分類の動画だけ今すぐ分類する |
+| GET | `/api/takeout` | セッション | 前回の Takeout 取り込み結果 |
+| POST | `/api/takeout/import` | セッション | 視聴履歴を最大 500 件ずつ登録（`{"entries": [{videoId, watchedAt, title, channelTitle}]}`） |
 | POST | `/api/capture` | `Bearer CAPTURE_TOKEN` | ショートカットから記録（JSON の `url`・フォーム・プレーンテキストのどれでも可） |
 
 ## テストと型チェック
@@ -170,7 +182,7 @@ npm run typecheck
 | `SESSION_SECRET` | セッションの保護 | `openssl rand -base64 32` |
 | `TOKEN_ENCRYPTION_KEY` | Google のトークンを D1 に暗号化して保存 | `openssl rand -base64 32` |
 | `CAPTURE_TOKEN` | iPhone のショートカットからの記録 | `openssl rand -hex 32`（準備 4） |
-| `ANTHROPIC_API_KEY` | 分類・要約・クイズ（ステップ3〜） | 準備 5 |
-| `GEMINI_API_KEY` | 文字起こし（ステップ5〜） | 準備 6 |
+| `ANTHROPIC_API_KEY` | 分類・要約・クイズ（ステップ3〜） | 準備 6 |
+| `GEMINI_API_KEY` | 文字起こし（ステップ5〜） | 準備 7 |
 
 どれも `wrangler secret put` で登録し、リポジトリには書きません。手元用の `.dev.vars` も Git に入らない設定です。

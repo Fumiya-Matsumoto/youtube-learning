@@ -9,6 +9,7 @@ import { getSyncState, listRecentVideos } from "./videos/repo";
 import { SYNC_STATE_KEY, type SyncResult } from "./sync/youtube";
 import { classifyPending, setCategoryManually } from "./ai/classify";
 import { runScheduledJobs } from "./jobs";
+import { importTakeoutChunk, TAKEOUT_STATE_KEY, TakeoutValidationError, type TakeoutImportState } from "./videos/takeout";
 
 export function createApp() {
   const app = new Hono<AppEnv>();
@@ -124,6 +125,20 @@ export function createApp() {
       return c.json({ ok: true, channelUpdated: r.channelUpdated });
     } catch (err) {
       if (err instanceof Error && err.message === "unknown_category") return c.json({ error: "unknown_category" }, 400);
+      throw err;
+    }
+  });
+
+  api.get("/takeout", async (c) => {
+    return c.json({ last: await getSyncState<TakeoutImportState>(c.env.DB, TAKEOUT_STATE_KEY) });
+  });
+
+  api.post("/takeout/import", async (c) => {
+    const body = await c.req.json().catch(() => null);
+    try {
+      return c.json(await importTakeoutChunk(c.env, body));
+    } catch (err) {
+      if (err instanceof TakeoutValidationError) return c.json({ error: "invalid_entries", detail: err.message }, 400);
       throw err;
     }
   });

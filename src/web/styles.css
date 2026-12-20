@@ -73,3 +73,7 @@ body { margin: 0; background: var(--bg); color: var(--fg); -webkit-text-size-adj
 .check { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; }
 .actions { display: flex; justify-content: flex-end; gap: 8px; }
 .button.inline { width: auto; margin-top: 0; padding: 8px 14px; font-size: 14px; }
+.form-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin: 8px 0; font-size: 14px; }
+.form-row label { display: flex; gap: 6px; align-items: center; }
+select, .capture select { padding: 8px; font-size: 16px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); color: var(--fg); }
+.button.file { cursor: pointer; text-align: center; }

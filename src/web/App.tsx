@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { apiGet, apiPost, type Me, UnauthorizedError } from "./api";
 import { CategoriesView } from "./CategoriesView";
 import { Home } from "./Home";
+import { SettingsView } from "./SettingsView";
 
 type State =
   | { kind: "loading" }
@@ -11,7 +12,7 @@ type State =
 
 export function App() {
   const [state, setState] = useState<State>({ kind: "loading" });
-  const [tab, setTab] = useState<"home" | "categories">("home");
+  const [tab, setTab] = useState<"home" | "categories" | "settings">("home");
 
   useEffect(() => {
     const loginError = new URLSearchParams(location.search).get("login_error") ?? undefined;
@@ -51,7 +52,7 @@ export function App() {
             </a>
           </section>
         )}
-        {state.kind === "signedIn" && (tab === "home" ? <Home me={state.me} /> : <CategoriesView />)}
+        {state.kind === "signedIn" && (tab === "home" ? <Home me={state.me} /> : tab === "categories" ? <CategoriesView /> : <SettingsView />)}
       </main>
       {state.kind === "signedIn" && (
         <nav className="tabbar">
@@ -60,6 +61,9 @@ export function App() {
           </button>
           <button type="button" className={tab === "categories" ? "active" : ""} onClick={() => setTab("categories")}>
             カテゴリ
+          </button>
+          <button type="button" className={tab === "settings" ? "active" : ""} onClick={() => setTab("settings")}>
+            設定
           </button>
         </nav>
       )}

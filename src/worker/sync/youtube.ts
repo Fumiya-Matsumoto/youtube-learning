@@ -27,7 +27,7 @@ export interface SyncResult {
 const FIRST_SYNC_LIKE_PAGES = 20; // 最大 1,000 件
 const INCREMENTAL_LIKE_PAGES = 4;
 const RUN_PLAYLIST_PAGES = 10;
-const METADATA_BATCH = 200;
+const METADATA_BATCH = 500; // Takeout で大量に入ったときも数回の同期で追いつく
 
 export async function syncYouTube(env: Env, nowMs = Date.now()): Promise<SyncResult> {
   const result: SyncResult = {
