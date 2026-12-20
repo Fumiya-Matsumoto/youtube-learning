@@ -98,7 +98,7 @@ function QuizView({ card, onRated }: { card: QuizCard; onRated: () => void }) {
 
       {card.kind === "choice" && card.choices && (
         <div className="choices">
-          {card.choices.map((c) => {
+          {card.choices.map((c, i) => {
             const state = revealed ? (c === card.answer ? "right" : c === picked ? "wrong" : "") : "";
             return (
               <button
@@ -111,7 +111,10 @@ function QuizView({ card, onRated }: { card: QuizCard; onRated: () => void }) {
                   setRevealed(true);
                 }}
               >
-                <span>{c}</span>
+                <span className="key" aria-hidden="true">
+                  {"ABCD"[i] ?? i + 1}
+                </span>
+                <span className="choice-t">{c}</span>
                 {state === "right" && <Check size={18} />}
                 {state === "wrong" && <X size={18} />}
               </button>

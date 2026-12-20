@@ -1,6 +1,6 @@
 import {
   Blocks, BookOpen, Bot, Briefcase, Check, Circle, Database, Dumbbell, Footprints, Headphones, Heart, History, Layout,
-  ListChecks, ListMusic, type LucideIcon, Mic, Newspaper, Play, Server, Share2, Sparkles, Trophy, Tv,
+  Code2, ListChecks, ListMusic, type LucideIcon, Mic, Newspaper, Play, Server, Share2, ThumbsUp, Trophy, Tv,
 } from "lucide-react";
 import type { ReactNode } from "react";
 import type { EventSource, Stage, VideoProgress } from "./api";
@@ -30,7 +30,7 @@ export function tone(major: string | null): "eng" | "run" | "other" {
 
 export function categoryIcon(major: string | null, minor: string | null): LucideIcon {
   if (minor && MINOR_ICONS[minor]) return MINOR_ICONS[minor]!;
-  if (major === "エンジニア") return Sparkles;
+  if (major === "エンジニア") return Code2;
   if (major === "陸上・ランニング") return Footprints;
   return Circle;
 }
@@ -45,7 +45,7 @@ export function CategoryBadge({ major, minor, size = 14 }: { major: string | nul
 }
 
 const SOURCE: Record<EventSource, { icon: LucideIcon; label: string }> = {
-  like: { icon: Heart, label: "高評価" },
+  like: { icon: ThumbsUp, label: "YouTube で高評価" },
   playlist: { icon: ListMusic, label: "ラン用" },
   capture: { icon: Share2, label: "共有から記録" },
   takeout: { icon: History, label: "視聴履歴" },
@@ -135,14 +135,16 @@ export function Ring({ value, max, size = 120, children }: { value: number; max:
     <span className="ring" style={{ width: size, height: size }}>
       <svg viewBox={`0 0 ${size} ${size}`} width={size} height={size} aria-hidden="true">
         <circle cx={size / 2} cy={size / 2} r={r} className="ring-bg" />
-        <circle
+        {p > 0 && (
+          <circle
           cx={size / 2}
           cy={size / 2}
           r={r}
           className="ring-fg"
           strokeDasharray={`${c * p} ${c}`}
           transform={`rotate(-90 ${size / 2} ${size / 2})`}
-        />
+          />
+        )}
       </svg>
       <span className="ring-inner">{children}</span>
     </span>

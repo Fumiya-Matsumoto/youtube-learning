@@ -67,7 +67,7 @@ export function App({ initialTab = "today", initialStack = [] }: { initialTab?: 
           ) : (
             <h1 className="tab-title">{tabTitle}</h1>
           )}
-          {top?.kind !== "settings" && (
+          {top?.kind !== "settings" && top?.kind !== "review" && (
             <button type="button" className="icon-btn" aria-label="設定" onClick={() => nav.push({ kind: "settings" })}>
               <Settings size={22} />
             </button>
@@ -95,6 +95,8 @@ export function App({ initialTab = "today", initialStack = [] }: { initialTab?: 
             <ReviewHub />
           )}
         </main>
+        {/* 復習中はタブを隠して 1 問に集中する */}
+        {top?.kind !== "review" && (
         <nav className="tabbar" aria-label="メニュー">
           {TABS.map(({ id, label, icon: Icon }) => (
             <button
@@ -114,6 +116,7 @@ export function App({ initialTab = "today", initialStack = [] }: { initialTab?: 
             </button>
           ))}
         </nav>
+        )}
       </div>
     </NavContext.Provider>
   );

@@ -86,7 +86,7 @@ function StatsPanel({ stats }: { stats: LearningStats }) {
       <div className="weeks" role="img" aria-label="週ごとの取組数と正解率（8 週間）">
         {stats.weeks.map((w, i) => (
           <div key={w.start} className={i === stats.weeks.length - 1 ? "now" : ""}>
-            <span className="w-rate">{w.correctRate == null ? "" : Math.round(w.correctRate * 100)}</span>
+            <span className="w-rate">{w.correctRate == null ? "" : `${Math.round(w.correctRate * 100)}%`}</span>
             <span className="w-bar">
               <i style={{ height: `${(w.answers / maxWeek) * 100}%`, opacity: w.correctRate == null ? 0.25 : 0.35 + w.correctRate * 0.65 }} />
             </span>

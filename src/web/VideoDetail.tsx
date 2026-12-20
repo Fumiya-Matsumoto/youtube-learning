@@ -1,6 +1,6 @@
 import {
   AlertTriangle, BookOpen, Brain, CalendarClock, Check, ChevronRight, Clock3, Compass, FlaskConical, Footprints, Heart,
-  Lightbulb, type LucideIcon, Pencil, Play, Quote, RefreshCw, Sparkles, X,
+  FileText, Lightbulb, type LucideIcon, Pencil, Play, Quote, RefreshCw, Signpost, X,
 } from "lucide-react";
 import { Fragment, type ReactNode, type RefObject, useCallback, useEffect, useRef, useState } from "react";
 import { type ArticleSection, apiGet, apiPost, type CalloutKind, type VideoDetailData } from "./api";
@@ -93,8 +93,7 @@ export function VideoDetail({ id }: { id: string }) {
           aria-label="済み"
           onClick={() => toggle("watched")}
         >
-          <Check size={18} strokeWidth={3} />
-          <span>済み</span>
+          <Check size={20} strokeWidth={3} />
         </button>
         <button
           type="button"
@@ -103,8 +102,7 @@ export function VideoDetail({ id }: { id: string }) {
           aria-label="いいね"
           onClick={() => toggle("favorite")}
         >
-          <Heart size={18} strokeWidth={2.4} fill={data.progress.favorite ? "currentColor" : "none"} />
-          <span>いいね</span>
+          <Heart size={20} strokeWidth={2.4} fill={data.progress.favorite ? "currentColor" : "none"} />
         </button>
         <StageMeter stage={data.progress.stage} steps={s ? 4 : 1} />
       </div>
@@ -121,12 +119,14 @@ export function VideoDetail({ id }: { id: string }) {
               <Clock3 size={13} strokeWidth={2.4} /> {article.readingMinutes}分
             </span>
           )}
-          <SourceIcons sources={data.sources} />
-          {data.lastSeenAt && <span className="muted small">{formatDay(data.lastSeenAt)}</span>}
         </div>
         <h1 className="headline">{article?.headline ?? v.title ?? v.id}</h1>
         {article && <p className="orig-title">{v.title}</p>}
-        <p className="byline">{v.channel_title}</p>
+        <div className="byline">
+          <span>{v.channel_title}</span>
+          <SourceIcons sources={data.sources} />
+          {data.lastSeenAt && <span className="muted">{formatDay(data.lastSeenAt)}</span>}
+        </div>
         {article?.lede && <p className="lede">{article.lede}</p>}
       </header>
 
@@ -182,7 +182,7 @@ export function VideoDetail({ id }: { id: string }) {
                 <b>思い出せる？</b>
               </div>
               {data.quiz.answers > 0 && (
-                <div className="numbers">
+                <div className="numbers" aria-label="この動画の成績">
                   <span>
                     <b>{data.quiz.answers}</b>
                     <small>回</small>
@@ -205,16 +205,18 @@ export function VideoDetail({ id }: { id: string }) {
                     <li key={c.id}>
                       <span className="c-name">{c.name}</span>
                       <Dots value={c.dots} />
-                      {c.answers > 0 && (
-                        <span className="c-stat">
-                          {c.answers}回・{percent(c.correctRate)}
-                        </span>
-                      )}
-                      {c.nextDue && (
-                        <span className="due" title="次の復習">
-                          <CalendarClock size={12} /> {formatDue(c.nextDue)}
-                        </span>
-                      )}
+                      <span className="c-meta">
+                        {c.answers > 0 && (
+                          <span>
+                            {c.answers}回 · {percent(c.correctRate)}
+                          </span>
+                        )}
+                        {c.nextDue && (
+                          <span className="due" title="次の復習">
+                            <CalendarClock size={12} /> {formatDue(c.nextDue)}
+                          </span>
+                        )}
+                      </span>
                     </li>
                   ))}
                 </ul>
@@ -229,7 +231,7 @@ export function VideoDetail({ id }: { id: string }) {
 
           {s.nextToLearn.length > 0 && (
             <div className="tags-row">
-              <Sparkles size={16} aria-label="次に学ぶとよいこと" />
+              <Signpost size={16} aria-label="次に学ぶとよいこと" />
               {s.nextToLearn.map((t) => (
                 <span key={t} className="tag">
                   {t}
@@ -241,7 +243,7 @@ export function VideoDetail({ id }: { id: string }) {
       ) : (
         v.category_major === "エンジニア" && (
           <section className="empty-sum">
-            <Sparkles size={24} />
+            <FileText size={24} />
             <p>{v.summary_status === "failed" ? "要約できませんでした" : "まだ記事になっていません"}</p>
             <button type="button" className="btn primary" disabled={busy} onClick={summarize}>
               <RefreshCw size={16} className={busy ? "spin" : ""} /> {busy ? "要約中" : "記事にする"}
