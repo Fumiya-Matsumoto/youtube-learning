@@ -12,6 +12,7 @@ import { runScheduledJobs } from "./jobs";
 import { summarizePending, summarizeVideo } from "./ai/summarize";
 import { answerCard, gradeAnswer, masteryByCategory, todaysReview } from "./review/review";
 import { dismissNextVideo, listNextVideos } from "./videos/next";
+import { cardsForVideo, conceptInsights, homeData, runQueue } from "./learning/insights";
 import { importTakeoutChunk, TAKEOUT_STATE_KEY, TakeoutValidationError, type TakeoutImportState } from "./videos/takeout";
 
 export function createApp() {
@@ -159,15 +160,10 @@ export function createApp() {
       c.env.DB.prepare("SELECT short, chapters, next_to_learn, created_at FROM summaries WHERE video_id = ?1")
         .bind(id)
         .first<{ short: string; chapters: string; next_to_learn: string; created_at: number }>(),
-      c.env.DB.prepare(
-        `SELECT c.id, c.name, cv.explanation, (SELECT COUNT(*) FROM quiz_cards q WHERE q.concept_id = c.id) AS cards
-         FROM concept_videos cv JOIN concepts c ON c.id = cv.concept_id WHERE cv.video_id = ?1 ORDER BY c.id`,
-      )
-        .bind(id)
-        .all(),
+      conceptInsights(c.env.DB, id),
       c.env.DB.prepare("SELECT source, occurred_at FROM video_events WHERE video_id = ?1 ORDER BY occurred_at DESC LIMIT 20")
         .bind(id)
-        .all(),
+        .all<{ source: string; occurred_at: number }>(),
       c.env.DB.prepare(
         `SELECT video_id, title, channel_title, duration_seconds FROM next_videos
          WHERE source_video_id = ?1 AND dismissed = 0 ORDER BY position`,
@@ -185,11 +181,22 @@ export function createApp() {
             createdAt: summary.created_at,
           }
         : null,
-      concepts: concepts.results,
+      concepts,
       events: events.results,
+      sources: [...new Set(events.results.map((e) => e.source))],
+      lastSeenAt: events.results[0]?.occurred_at ?? null,
       nextVideos: next.results,
     });
   });
+
+  api.get("/videos/:id/cards", async (c) => c.json({ cards: await cardsForVideo(c.env.DB, c.req.param("id")) }));
+
+  api.get("/home", async (c) => {
+    const review = await todaysReview(c.env.DB);
+    return c.json(await homeData(c.env.DB, review));
+  });
+
+  api.get("/queue", async (c) => c.json({ videos: await runQueue(c.env.DB) }));
 
   api.post("/videos/:id/summarize", async (c) => {
     if (!c.env.ANTHROPIC_API_KEY || !c.env.GEMINI_API_KEY) {

@@ -25,6 +25,97 @@ export interface SyncResult {
   error?: string;
 }
 
+export interface HomeData {
+  review: { remaining: number; answeredToday: number; goal: number; streak: number };
+  summaries: {
+    videoId: string;
+    title: string | null;
+    firstLine: string | null;
+    categoryMajor: string | null;
+    categoryMinor: string | null;
+    createdAt: number;
+  }[];
+}
+
+export interface QueueItem {
+  id: string;
+  title: string | null;
+  channelTitle: string | null;
+  durationSeconds: number | null;
+  categoryMajor: string | null;
+  categoryMinor: string | null;
+  addedAt: number;
+  hasSummary: boolean;
+}
+
+export interface NextItem {
+  videoId: string;
+  title: string | null;
+  channelTitle: string | null;
+  durationSeconds: number | null;
+  sourceVideoId?: string;
+  sourceTitle?: string | null;
+}
+
+export interface CategoryRow {
+  major: string;
+  minor: string;
+  count: number;
+}
+
+export interface MasteryRow {
+  major: string | null;
+  minor: string | null;
+  concepts: number;
+  cards: number;
+  reviews: number;
+  correctRate: number | null;
+}
+
+export interface QuizCard {
+  id: number;
+  kind: "choice" | "short" | "why";
+  question: string;
+  choices: string[] | null;
+  answer: string;
+  explanation: string;
+  evidenceSeconds: number | null;
+  conceptName: string;
+  videoId: string;
+  videoTitle: string | null;
+}
+
+export interface VideoDetailData {
+  video: {
+    id: string;
+    title: string | null;
+    channel_title: string | null;
+    duration_seconds: number | null;
+    category_major: string | null;
+    category_minor: string | null;
+    summary_status: string | null;
+    summary_error: string | null;
+    ai_tags: string[];
+  };
+  summary: {
+    short: string[];
+    chapters: { startSeconds: number; title: string; points: string[] }[];
+    nextToLearn: string[];
+  } | null;
+  concepts: {
+    id: number;
+    name: string;
+    explanation: string | null;
+    cards: number;
+    dots: number;
+    nextDue: number | null;
+    otherVideos: { id: string; title: string | null }[];
+  }[];
+  sources: EventSource[];
+  lastSeenAt: number | null;
+  nextVideos: { video_id: string; title: string | null; channel_title: string | null; duration_seconds: number | null }[];
+}
+
 export class UnauthorizedError extends Error {}
 
 export class ApiError extends Error {
@@ -67,4 +158,10 @@ export async function apiPatch<T>(path: string, body: unknown): Promise<T> {
       body: JSON.stringify(body),
     }),
   );
+}
+
+let categoriesCache: Promise<{ categories: CategoryRow[]; uncategorized: number }> | null = null;
+export function fetchCategories(force = false) {
+  if (!categoriesCache || force) categoriesCache = apiGet("/api/categories");
+  return categoriesCache;
 }

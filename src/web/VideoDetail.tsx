@@ -1,184 +1,192 @@
+import { Brain, CalendarClock, Compass, Lightbulb, ListTree, Pencil, Play, RefreshCw, Sparkles, X } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
-import { apiGet, apiPost } from "./api";
-import { formatDuration } from "./format";
-import { formatTimestamp, youtubeUrl } from "./nav";
+import { apiGet, apiPost, type VideoDetailData } from "./api";
+import { CategoryPicker } from "./CategoryPicker";
+import { formatDay, formatDue, formatDuration } from "./format";
+import { formatTimestamp, thumbUrl, useNav, youtubeUrl } from "./nav";
+import { CategoryBadge, Dots, Section, SourceIcons, tone, VideoRow } from "./ui";
 
-interface Detail {
-  video: {
-    id: string;
-    title: string | null;
-    channel_title: string | null;
-    duration_seconds: number | null;
-    category_major: string | null;
-    category_minor: string | null;
-    summary_status: string | null;
-    summary_error: string | null;
-    ai_tags: string[];
-  };
-  summary: {
-    short: string[];
-    chapters: { startSeconds: number; title: string; points: string[] }[];
-    nextToLearn: string[];
-  } | null;
-  concepts: { id: number; name: string; explanation: string | null; cards: number }[];
-  nextVideos: { video_id: string; title: string | null; channel_title: string | null; duration_seconds: number | null }[];
-}
-
-export function VideoDetail({ id, onBack }: { id: string; onBack: () => void }) {
-  const [data, setData] = useState<Detail | null>(null);
+export function VideoDetail({ id }: { id: string }) {
+  const nav = useNav();
+  const [data, setData] = useState<VideoDetailData | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const [editing, setEditing] = useState(false);
 
-  const load = useCallback(() => apiGet<Detail>(`/api/videos/${id}`).then(setData), [id]);
+  const load = useCallback(() => apiGet<VideoDetailData>(`/api/videos/${id}`).then(setData), [id]);
   useEffect(() => {
     void load();
   }, [load]);
 
   async function summarize() {
     setBusy(true);
-    setMessage("文字起こしと要約をしています。長い動画だと数分かかります…");
+    setMessage("文字起こしと要約をしています。長い動画は数分かかります");
     try {
       await apiPost(`/api/videos/${id}/summarize`);
       setMessage(null);
       await load();
     } catch {
-      setMessage("要約できませんでした。公開されていない動画や、とても長い動画は要約できないことがあります。");
+      setMessage("要約できませんでした（非公開の動画などは対象外です）");
     } finally {
       setBusy(false);
     }
   }
 
-  if (!data) return <p className="muted">読み込み中…</p>;
+  if (!data) return <div className="loading" />;
   const v = data.video;
+  const cards = data.concepts.reduce((n, c) => n + c.cards, 0);
+  const related = data.concepts
+    .flatMap((c) => c.otherVideos)
+    .filter((x, i, arr) => arr.findIndex((y) => y.id === x.id) === i);
+
   return (
-    <>
-      <section className="card">
-        <button type="button" className="link back" onClick={onBack}>
-          ‹ 戻る
-        </button>
-        <a href={youtubeUrl(v.id)} target="_blank" rel="noreferrer">
-          <img className="hero" src={`https://i.ytimg.com/vi/${v.id}/mqdefault.jpg`} alt="" />
-        </a>
-        <h2>{v.title ?? v.id}</h2>
-        <p className="muted">
-          {[v.channel_title, formatDuration(v.duration_seconds), v.category_minor].filter(Boolean).join(" · ")}
-        </p>
-        {v.ai_tags.length > 0 && (
-          <div className="tags">
-            {v.ai_tags.map((t) => (
-              <span key={t} className="tag">
-                {t}
-              </span>
-            ))}
-          </div>
-        )}
-      </section>
+    <div className="detail">
+      <a className={`hero t-${tone(v.category_major)}`} href={youtubeUrl(v.id)} target="_blank" rel="noreferrer" aria-label="YouTube で再生">
+        <img src={thumbUrl(v.id)} alt="" />
+        <span className="hero-play">
+          <Play size={30} fill="currentColor" />
+        </span>
+        {v.duration_seconds != null && <span className="dur">{formatDuration(v.duration_seconds)}</span>}
+      </a>
+
+      <div className="detail-head">
+        <h1>{v.title ?? v.id}</h1>
+        <div className="meta-line">
+          <button type="button" className="cat-pill" onClick={() => setEditing(true)} aria-label="分類を直す">
+            <CategoryBadge major={v.category_major} minor={v.category_minor} size={14} />
+            <span>{v.category_minor ?? "未分類"}</span>
+            <Pencil size={12} />
+          </button>
+          <SourceIcons sources={data.sources} />
+          {data.lastSeenAt && <span className="muted small">{formatDay(data.lastSeenAt)}</span>}
+        </div>
+        <p className="muted small">{v.channel_title}</p>
+      </div>
 
       {data.summary ? (
         <>
-          <section className="card">
-            <h2>要約</h2>
-            <ul className="bullets">
-              {data.summary.short.map((s) => (
-                <li key={s}>{s}</li>
-              ))}
-            </ul>
-          </section>
-          <section className="card">
-            <h2>章ごとの要点</h2>
-            {data.summary.chapters.map((c) => (
-              <div key={`${c.startSeconds}-${c.title}`} className="chapter">
-                <a href={youtubeUrl(v.id, c.startSeconds)} target="_blank" rel="noreferrer">
-                  {formatTimestamp(c.startSeconds)}
-                </a>{" "}
-                <strong>{c.title}</strong>
-                <ul className="bullets">
-                  {c.points.map((p) => (
-                    <li key={p}>{p}</li>
-                  ))}
-                </ul>
-              </div>
+          <section className="summary-box">
+            {data.summary.short.map((s, i) => (
+              <p key={s}>
+                <span className="num">{i + 1}</span>
+                {s}
+              </p>
             ))}
           </section>
-          {data.concepts.length > 0 && (
-            <section className="card">
-              <h2>この動画で学べること</h2>
-              {data.concepts.map((c) => (
-                <p key={c.id}>
-                  <strong>{c.name}</strong>
-                  {c.explanation ? `：${c.explanation}` : ""}
-                  <span className="muted">（問題 {c.cards}）</span>
-                </p>
-              ))}
-            </section>
+
+          {cards > 0 && (
+            <button type="button" className="btn primary wide" onClick={() => nav.push({ kind: "review", videoId: v.id })}>
+              <Brain size={18} /> この動画でクイズ（{cards}）
+            </button>
           )}
-          {data.summary.nextToLearn.length > 0 && (
-            <section className="card">
-              <h2>次に学ぶとよいこと</h2>
-              <div className="tags">
-                {data.summary.nextToLearn.map((t) => (
-                  <span key={t} className="tag">
-                    {t}
-                  </span>
+
+          {data.concepts.length > 0 && (
+            <Section icon={Lightbulb} title="学べること">
+              <div className="concepts">
+                {data.concepts.map((c) => (
+                  <div key={c.id} className="concept">
+                    <div className="concept-top">
+                      <b>{c.name}</b>
+                      <Dots value={c.dots} />
+                    </div>
+                    {c.explanation && <p className="muted small">{c.explanation}</p>}
+                    {c.nextDue && (
+                      <span className="due">
+                        <CalendarClock size={13} /> {formatDue(c.nextDue)}
+                      </span>
+                    )}
+                  </div>
                 ))}
               </div>
-            </section>
+            </Section>
+          )}
+
+          {data.summary.chapters.length > 0 && (
+            <Section icon={ListTree} title="章">
+              <ol className="timeline">
+                {data.summary.chapters.map((c) => (
+                  <li key={`${c.startSeconds}-${c.title}`}>
+                    <a className="pill" href={youtubeUrl(v.id, c.startSeconds)} target="_blank" rel="noreferrer">
+                      <Play size={11} fill="currentColor" /> {formatTimestamp(c.startSeconds)}
+                    </a>
+                    <div>
+                      <b>{c.title}</b>
+                      <ul>
+                        {c.points.map((p) => (
+                          <li key={p}>{p}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            </Section>
+          )}
+
+          {data.summary.nextToLearn.length > 0 && (
+            <div className="tags-row">
+              <Sparkles size={16} aria-label="次に学ぶとよいこと" />
+              {data.summary.nextToLearn.map((t) => (
+                <span key={t} className="tag">
+                  {t}
+                </span>
+              ))}
+            </div>
           )}
         </>
       ) : (
         v.category_major === "エンジニア" && (
-          <section className="card">
-            <p className="muted">
-              {v.summary_status === "failed"
-                ? "この動画は要約できませんでした。"
-                : "まだ要約していません。最近高評価・保存・記録したエンジニア系の動画は、自動で要約されます。"}
-            </p>
-            <button type="button" className="button small" disabled={busy} onClick={summarize}>
-              {busy ? "要約中…" : "今すぐ要約する"}
+          <section className="summary-box empty-sum">
+            <Sparkles size={22} />
+            <p>{v.summary_status === "failed" ? "要約できませんでした" : "まだ要約がありません"}</p>
+            <button type="button" className="btn primary" disabled={busy} onClick={summarize}>
+              <RefreshCw size={16} className={busy ? "spin" : ""} /> {busy ? "要約中" : "要約する"}
             </button>
-            {message && <p className="muted">{message}</p>}
+            {message && <p className="muted small">{message}</p>}
           </section>
         )
       )}
 
-      {data.nextVideos.length > 0 && (
-        <section className="card">
-          <h2>概要欄に載っている動画</h2>
-          <NextList items={data.nextVideos.map((n) => ({ videoId: n.video_id, title: n.title, channelTitle: n.channel_title, durationSeconds: n.duration_seconds }))} />
-        </section>
+      {(data.nextVideos.length > 0 || related.length > 0) && (
+        <Section icon={Compass} title="次に聞く">
+          {data.nextVideos.map((n) => (
+            <VideoRow
+              key={n.video_id}
+              id={n.video_id}
+              title={n.title}
+              channel={n.channel_title}
+              duration={n.duration_seconds}
+              trailing={
+                <button
+                  type="button"
+                  className="icon-btn"
+                  aria-label="候補から外す"
+                  onClick={async () => {
+                    await apiPost(`/api/next/${n.video_id}/dismiss`);
+                    await load();
+                  }}
+                >
+                  <X size={18} />
+                </button>
+              }
+            />
+          ))}
+          {related.map((r) => (
+            <VideoRow key={r.id} id={r.id} title={r.title} channel="同じ概念" />
+          ))}
+        </Section>
       )}
-    </>
-  );
-}
 
-export function NextList({
-  items,
-  onDismiss,
-}: {
-  items: { videoId: string; title: string | null; channelTitle: string | null; durationSeconds: number | null; sourceTitle?: string | null }[];
-  onDismiss?: (id: string) => void;
-}) {
-  return (
-    <ul className="videos">
-      {items.map((n) => (
-        <li key={n.videoId} className="video">
-          <a href={youtubeUrl(n.videoId)} target="_blank" rel="noreferrer">
-            <img src={`https://i.ytimg.com/vi/${n.videoId}/mqdefault.jpg`} alt="" loading="lazy" />
-          </a>
-          <div className="meta">
-            <a className="title" href={youtubeUrl(n.videoId)} target="_blank" rel="noreferrer">
-              {n.title ?? n.videoId}
-            </a>
-            <div className="sub">{[n.channelTitle, formatDuration(n.durationSeconds)].filter(Boolean).join(" · ")}</div>
-            {n.sourceTitle && <div className="sub">「{n.sourceTitle}」の概要欄から</div>}
-            {onDismiss && (
-              <button type="button" className="link inline" onClick={() => onDismiss(n.videoId)}>
-                候補から外す
-              </button>
-            )}
-          </div>
-        </li>
-      ))}
-    </ul>
+      {editing && (
+        <CategoryPicker
+          video={{ id: v.id, title: v.title, channelTitle: v.channel_title, categoryMajor: v.category_major, categoryMinor: v.category_minor }}
+          onClose={() => setEditing(false)}
+          onSaved={() => {
+            setEditing(false);
+            void load();
+          }}
+        />
+      )}
+    </div>
   );
 }

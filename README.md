@@ -18,6 +18,19 @@
 | 6 | 要約からクイズを作り、毎日の間隔反復 | 実装済み |
 | 7 | 概要欄に載っている「次の動画」を拾って一覧に出す | 実装済み |
 
+画面の考え方（ペルソナ、ジャーニーマップ、情報設計、ページ設計）は [docs/design.md](docs/design.md) にまとめています。
+
+## 画面
+
+下のタブはアイコン 4 つです。
+
+- **今日:** 今日の復習リングと連続日数、届いた要約、最近聞いた動画
+- **次に聞く:** 走る時間（〜15・30・45・60+ 分）で絞った「ラン用」のまだ聞いていない動画と、概要欄の次の動画
+- **ライブラリ:** 小分類のタイル（本数と正答率）→ その分類の動画
+- **復習:** 今日の 5 問と、分類ごとの定着度
+
+動画の詳細（要約・この動画でクイズ・概念ごとの定着度・章・次に聞く・分類の手直し）はどこからでも開けます。同期・URL での記録・Takeout・小分類の追加は右上の歯車です。アイコンは [lucide](https://lucide.dev/)（lucide-react）を使っています。
+
 ## フォルダ構成
 
 ```
@@ -27,9 +40,10 @@ src/worker/      API（Cloudflare Worker, Hono）
   sync/          定期同期（高評価・「ラン用」リスト）
   ai/            Claude での分類・要約・クイズ作り、Gemini での文字起こし
   review/        毎日の復習（ts-fsrs による間隔反復）
+  learning/      今日の画面・次に聞く・概念ごとの定着度の集計
   videos/        動画と「触れた記録」の保存、共有メニューからの記録
   lib/           暗号化などの小物
-src/web/         画面（React の PWA）
+src/web/         画面（React の PWA、アイコンは lucide-react）
 src/shared/      画面と API の両方で使うコード（Takeout の読み取り）
 public/          manifest・Service Worker・アイコン
 migrations/      D1 のテーブル定義
@@ -186,6 +200,9 @@ npm run dev                      # http://localhost:8787 を開く
 | POST | `/api/review/:cardId/answer` | セッション | 自己評価を記録（`{"rating": 1-4}`） |
 | POST | `/api/review/:cardId/grade` | セッション | 記述式の答えを Claude が採点（`{"answer": "..."}`） |
 | GET | `/api/mastery` | セッション | カテゴリ別の定着度（直近 30 日の正答率） |
+| GET | `/api/home` | セッション | 今日の復習の残り・連続日数・届いた要約 |
+| GET | `/api/queue` | セッション | 「ラン用」のまだ聞いていない動画 |
+| GET | `/api/videos/:id/cards` | セッション | その動画の問題（この動画でクイズ） |
 | GET | `/api/next` | セッション | まだ見ていない「次の動画」 |
 | POST | `/api/next/:videoId/dismiss` | セッション | 候補から外す |
 | POST | `/api/takeout/import` | セッション | 視聴履歴を最大 500 件ずつ登録（`{"entries": [{videoId, watchedAt, title, channelTitle}]}`） |

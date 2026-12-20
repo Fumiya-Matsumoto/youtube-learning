@@ -1,11 +1,19 @@
 import { createContext, useContext } from "react";
 
+export type Tab = "today" | "queue" | "library" | "review";
+
+export type Screen =
+  | { kind: "video"; id: string }
+  | { kind: "review"; videoId?: string }
+  | { kind: "category"; major: string; minor?: string }
+  | { kind: "settings" };
+
 export interface Nav {
-  openVideo: (id: string) => void;
-  openReview: () => void;
+  push: (s: Screen) => void;
+  back: () => void;
 }
 
-export const NavContext = createContext<Nav>({ openVideo: () => {}, openReview: () => {} });
+export const NavContext = createContext<Nav>({ push: () => {}, back: () => {} });
 
 export function useNav(): Nav {
   return useContext(NavContext);
@@ -13,6 +21,10 @@ export function useNav(): Nav {
 
 export function youtubeUrl(id: string, seconds?: number | null): string {
   return `https://www.youtube.com/watch?v=${id}${seconds ? `&t=${Math.max(0, Math.floor(seconds))}s` : ""}`;
+}
+
+export function thumbUrl(id: string): string {
+  return `https://i.ytimg.com/vi/${id}/mqdefault.jpg`;
 }
 
 export function formatTimestamp(sec: number): string {

@@ -1,10 +1,13 @@
+import { Brain, ChevronLeft, Compass, House, Library, Settings } from "lucide-react";
 import { useEffect, useState } from "react";
-import { apiGet, apiPost, type Me, UnauthorizedError } from "./api";
-import { CategoriesView } from "./CategoriesView";
-import { Home } from "./Home";
+import { apiGet, type Me, UnauthorizedError } from "./api";
+import { CategoryVideos, LibraryView } from "./LibraryView";
+import { NavContext, type Screen, type Tab } from "./nav";
+import { QueueView } from "./QueueView";
+import { ReviewHub } from "./ReviewHub";
+import { ReviewSession } from "./ReviewSession";
 import { SettingsView } from "./SettingsView";
-import { NavContext } from "./nav";
-import { ReviewView } from "./ReviewView";
+import { TodayView } from "./TodayView";
 import { VideoDetail } from "./VideoDetail";
 
 type State =
@@ -13,17 +16,25 @@ type State =
   | { kind: "signedIn"; me: Me }
   | { kind: "error"; message: string };
 
-export function App() {
+const TABS: { id: Tab; label: string; icon: typeof House }[] = [
+  { id: "today", label: "今日", icon: House },
+  { id: "queue", label: "次に聞く", icon: Compass },
+  { id: "library", label: "ライブラリ", icon: Library },
+  { id: "review", label: "復習", icon: Brain },
+];
+
+export function App({ initialTab = "today", initialStack = [] }: { initialTab?: Tab; initialStack?: Screen[] }) {
   const [state, setState] = useState<State>({ kind: "loading" });
-  const [tab, setTab] = useState<"home" | "categories" | "settings">("home");
-  const [overlay, setOverlay] = useState<{ kind: "video"; id: string } | { kind: "review" } | null>(null);
+  const [tab, setTab] = useState<Tab>(initialTab);
+  const [stack, setStack] = useState<Screen[]>(initialStack);
+
   const nav = {
-    openVideo: (id: string) => {
-      setOverlay({ kind: "video", id });
+    push: (s: Screen) => {
+      setStack((prev) => [...prev, s]);
       window.scrollTo(0, 0);
     },
-    openReview: () => {
-      setOverlay({ kind: "review" });
+    back: () => {
+      setStack((prev) => prev.slice(0, -1));
       window.scrollTo(0, 0);
     },
   };
@@ -39,62 +50,83 @@ export function App() {
       });
   }, []);
 
-  async function logout() {
-    await apiPost("/auth/logout");
-    setState({ kind: "signedOut" });
-  }
+  if (state.kind === "loading") return <div className="loading full" />;
+  if (state.kind === "error") return <p className="error pad">{state.message}</p>;
+  if (state.kind === "signedOut") return <SignIn error={state.error} />;
 
+  const top = stack[stack.length - 1];
+  const tabTitle = TABS.find((t) => t.id === tab)!.label;
   return (
-    <div className="app">
-      <header className="header">
-        <h1>YouTube学習</h1>
-        {state.kind === "signedIn" && (
-          <button type="button" className="link" onClick={logout}>
-            ログアウト
-          </button>
-        )}
-      </header>
-      <main className="main">
-        {state.kind === "loading" && <p className="muted">読み込み中…</p>}
-        {state.kind === "error" && <p className="error">エラー: {state.message}</p>}
-        {state.kind === "signedOut" && (
-          <section className="card center">
-            <p>聞いた動画をカテゴリ別にためて、あとで復習するためのアプリです。</p>
-            {state.error && <p className="error">ログインできませんでした（{state.error}）</p>}
-            <a className="button" href="/auth/login">
-              Google でログイン
-            </a>
-          </section>
-        )}
-        {state.kind === "signedIn" && (
-          <NavContext.Provider value={nav}>
-            {overlay?.kind === "video" ? (
-              <VideoDetail key={overlay.id} id={overlay.id} onBack={() => setOverlay(null)} />
-            ) : overlay?.kind === "review" ? (
-              <ReviewView onDone={() => setOverlay(null)} />
-            ) : tab === "home" ? (
-              <Home me={state.me} />
-            ) : tab === "categories" ? (
-              <CategoriesView />
-            ) : (
-              <SettingsView />
-            )}
-          </NavContext.Provider>
-        )}
-      </main>
-      {state.kind === "signedIn" && (
-        <nav className="tabbar">
-          <button type="button" className={tab === "home" ? "active" : ""} onClick={() => { setTab("home"); setOverlay(null); }}>
-            最近
-          </button>
-          <button type="button" className={tab === "categories" ? "active" : ""} onClick={() => { setTab("categories"); setOverlay(null); }}>
-            カテゴリ
-          </button>
-          <button type="button" className={tab === "settings" ? "active" : ""} onClick={() => { setTab("settings"); setOverlay(null); }}>
-            設定
-          </button>
+    <NavContext.Provider value={nav}>
+      <div className="app">
+        <header className="topbar">
+          {top ? (
+            <button type="button" className="icon-btn" aria-label="戻る" onClick={nav.back}>
+              <ChevronLeft size={26} />
+            </button>
+          ) : (
+            <h1 className="tab-title">{tabTitle}</h1>
+          )}
+          {top?.kind !== "settings" && (
+            <button type="button" className="icon-btn" aria-label="設定" onClick={() => nav.push({ kind: "settings" })}>
+              <Settings size={22} />
+            </button>
+          )}
+        </header>
+        {!state.me.google.connected && <p className="banner">YouTube と連携できていません。設定からログアウトして入り直してください</p>}
+        <main className="main" key={top ? `${stack.length}-${JSON.stringify(top)}` : tab}>
+          {top?.kind === "video" ? (
+            <VideoDetail id={top.id} />
+          ) : top?.kind === "review" ? (
+            <ReviewSession videoId={top.videoId} />
+          ) : top?.kind === "category" ? (
+            <CategoryVideos major={top.major} minor={top.minor} />
+          ) : top?.kind === "settings" ? (
+            <SettingsView me={state.me} onLogout={() => setState({ kind: "signedOut" })} />
+          ) : tab === "today" ? (
+            <TodayView />
+          ) : tab === "queue" ? (
+            <QueueView />
+          ) : tab === "library" ? (
+            <LibraryView />
+          ) : (
+            <ReviewHub />
+          )}
+        </main>
+        <nav className="tabbar" aria-label="メニュー">
+          {TABS.map(({ id, label, icon: Icon }) => (
+            <button
+              key={id}
+              type="button"
+              className={tab === id && !top ? "active" : ""}
+              aria-label={label}
+              aria-current={tab === id && !top ? "page" : undefined}
+              onClick={() => {
+                setTab(id);
+                setStack([]);
+                window.scrollTo(0, 0);
+              }}
+            >
+              <Icon size={24} strokeWidth={tab === id && !top ? 2.4 : 1.9} />
+              <span>{label}</span>
+            </button>
+          ))}
         </nav>
-      )}
+      </div>
+    </NavContext.Provider>
+  );
+}
+
+function SignIn({ error }: { error?: string }) {
+  return (
+    <div className="signin">
+      <img src="icons/icon.svg" alt="" width={96} height={96} />
+      <h1>YouTube学習</h1>
+      <p className="muted">聞いた動画を、ためて、まとめて、覚える</p>
+      {error && <p className="error small">ログインできませんでした（{error}）</p>}
+      <a className="btn primary wide" href="/auth/login">
+        Google でログイン
+      </a>
     </div>
   );
 }
