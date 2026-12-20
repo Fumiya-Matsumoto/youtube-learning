@@ -1,0 +1,25 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "youtube-learning",
+  "main": "src/worker/index.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": { "enabled": true },
+  // React の PWA は静的ファイルとして配信し、/api と /auth だけ Worker が受ける
+  "assets": {
+    "directory": "./dist/client",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*", "/auth/*"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "youtube-learning",
+      // `npx wrangler d1 create youtube-learning` で表示された ID に置き換える（README 参照）
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ]
+  // 秘密の値（GOOGLE_CLIENT_SECRET など）はここに書かず、`wrangler secret put` で登録する
+}
