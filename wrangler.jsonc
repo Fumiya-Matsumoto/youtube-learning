@@ -1,0 +1,36 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "youtube-learning",
+  "main": "src/worker/index.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": { "enabled": true },
+  // React の PWA は静的ファイルとして配信し、/api と /auth だけ Worker が受ける
+  "assets": {
+    "directory": "./dist/client",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*", "/auth/*"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "youtube-learning",
+      // `npx wrangler d1 create youtube-learning` で表示された ID に置き換える（README 参照）
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ],
+  // UTC 指定。1 つ目：4 時間ごとに同期と分類（日本時間 1, 5, 9, 13, 17, 21 時）
+  // 2 つ目：その 30 分後に要約とクイズ作り（src/worker/jobs.ts の SUMMARY_CRON と同じ値にする）
+  "triggers": { "crons": ["0 */4 * * *", "30 */4 * * *"] },
+  "vars": {
+    // 同期する自作プレイリストの名前
+    "RUN_PLAYLIST_TITLE": "ラン用",
+    // 文字起こしに使う Gemini のモデル
+    "GEMINI_MODEL": "gemini-3.8-flash",
+    // 1 か月に自動で要約する本数の上限（Claude の費用を月 $10 に収めるため）
+    "SUMMARY_MONTHLY_LIMIT": "60"
+  }
+  // 秘密の値（GOOGLE_CLIENT_SECRET など）はここに書かず、`wrangler secret put` で登録する
+}
