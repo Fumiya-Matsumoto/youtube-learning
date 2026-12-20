@@ -81,6 +81,8 @@ export function App({ initialTab = "today", initialStack = [] }: { initialTab?: 
             <ReviewSession videoId={top.videoId} />
           ) : top?.kind === "category" ? (
             <CategoryVideos major={top.major} minor={top.minor} />
+          ) : top?.kind === "list" ? (
+            <CategoryVideos filter={top.filter} />
           ) : top?.kind === "settings" ? (
             <SettingsView me={state.me} onLogout={() => setState({ kind: "signedOut" })} />
           ) : tab === "today" ? (

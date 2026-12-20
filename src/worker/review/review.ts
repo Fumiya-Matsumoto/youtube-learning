@@ -3,6 +3,7 @@ import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { fsrs, type Card, type Grade } from "ts-fsrs";
 import type { Env } from "../env";
 import { anthropicClient, MODEL_SUMMARY } from "../ai/anthropic";
+import { judgeCorrect } from "../learning/progress";
 import { endOfReviewDay, reviewDayStart } from "./schedule";
 
 /** 1 日に出す問題数 */
@@ -98,11 +99,15 @@ export async function answerCard(
   rating: number,
   extra: { answerText?: string; grade?: string; gradeComment?: string } = {},
   nowMs = Date.now(),
-): Promise<{ due: number } | null> {
+): Promise<{ due: number; correct: 0 | 1 } | null> {
   if (![1, 2, 3, 4].includes(rating)) throw new Error("invalid_rating");
-  const row = await db.prepare("SELECT fsrs FROM quiz_cards WHERE id = ?1").bind(cardId).first<{ fsrs: string }>();
+  const row = await db
+    .prepare("SELECT fsrs, kind, answer FROM quiz_cards WHERE id = ?1")
+    .bind(cardId)
+    .first<{ fsrs: string; kind: string; answer: string }>();
   if (!row) return null;
   const stored = JSON.parse(row.fsrs) as Card;
+  const correct = judgeCorrect(row, rating, extra);
   const now = new Date(nowMs);
   const { card } = scheduler.next(
     { ...stored, due: new Date(stored.due), last_review: stored.last_review ? new Date(stored.last_review) : undefined },
@@ -119,11 +124,12 @@ export async function answerCard(
       .bind(cardId, JSON.stringify(card), due, card.reps, card.lapses, nowMs),
     db
       .prepare(
-        "INSERT INTO review_logs (card_id, rating, answer_text, grade, grade_comment, reviewed_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+        `INSERT INTO review_logs (card_id, rating, answer_text, grade, grade_comment, correct, reviewed_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)`,
       )
-      .bind(cardId, rating, extra.answerText ?? null, extra.grade ?? null, extra.gradeComment ?? null, nowMs),
+      .bind(cardId, rating, extra.answerText ?? null, extra.grade ?? null, extra.gradeComment ?? null, correct, nowMs),
   ]);
-  return { due };
+  return { due, correct };
 }
 
 const GradeSchema = z.object({
@@ -164,7 +170,7 @@ export async function masteryByCategory(db: D1Database, nowMs = Date.now()) {
       `SELECT c.category_major AS major, c.category_minor AS minor,
               COUNT(DISTINCT c.id) AS concepts,
               COUNT(DISTINCT q.id) AS cards,
-              SUM(CASE WHEN l.rating >= 3 THEN 1 ELSE 0 END) AS good,
+              SUM(COALESCE(l.correct, CASE WHEN l.rating >= 3 THEN 1 ELSE 0 END)) AS good,
               COUNT(l.id) AS reviews
        FROM concepts c
        JOIN quiz_cards q ON q.concept_id = c.id

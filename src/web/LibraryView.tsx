@@ -1,6 +1,6 @@
-import { ChevronRight, Inbox } from "lucide-react";
+import { ChevronRight, Circle, CircleCheck, Heart, Inbox, type LucideIcon } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
-import { apiGet, type CategoryRow, fetchCategories, type MasteryRow, type VideoItem } from "./api";
+import { apiGet, type CategoryRow, fetchCategories, type LearningStats, type MasteryRow, type VideoFilter, type VideoItem } from "./api";
 import { useNav } from "./nav";
 import { DayGroups } from "./TodayView";
 import { categoryIcon, Empty, tone } from "./ui";
@@ -12,6 +12,7 @@ export function LibraryView() {
   const [rows, setRows] = useState<CategoryRow[] | null>(null);
   const [uncategorized, setUncategorized] = useState(0);
   const [mastery, setMastery] = useState<MasteryRow[]>([]);
+  const [stats, setStats] = useState<LearningStats | null>(null);
 
   useEffect(() => {
     fetchCategories(true).then((r) => {
@@ -19,6 +20,7 @@ export function LibraryView() {
       setUncategorized(r.uncategorized);
     });
     apiGet<{ categories: MasteryRow[] }>("/api/mastery").then((r) => setMastery(r.categories));
+    apiGet<LearningStats>("/api/stats").then(setStats);
   }, []);
 
   const majors: { major: string; total: number; minors: CategoryRow[] }[] = [];
@@ -31,6 +33,19 @@ export function LibraryView() {
 
   return (
     <>
+      <div className="shortcuts">
+        {(["favorite", "todo", "done"] as const).map((key) => {
+          const { icon: Icon, title } = FILTERS[key];
+          const count = !stats ? null : key === "favorite" ? stats.favorites : key === "todo" ? stats.videos - stats.watched : stats.watched;
+          return (
+            <button key={key} type="button" className={`shortcut f-${key}`} onClick={() => nav.push({ kind: "list", filter: key })} aria-label={title}>
+              <Icon size={20} strokeWidth={2.4} />
+              <b>{count ?? "–"}</b>
+              <span>{title}</span>
+            </button>
+          );
+        })}
+      </div>
       {majors.map((g) => (
         <section key={g.major} className={`sec t-${tone(g.major)}`}>
           <button type="button" className="sec-h link-h" onClick={() => nav.push({ kind: "category", major: g.major })}>
@@ -75,7 +90,13 @@ export function LibraryView() {
   );
 }
 
-export function CategoryVideos({ major, minor }: { major: string; minor?: string }) {
+const FILTERS: Record<VideoFilter, { icon: LucideIcon; title: string; empty: string }> = {
+  favorite: { icon: Heart, title: "いいね", empty: "動画の詳細でハートを押すと、ここに集まります" },
+  todo: { icon: Circle, title: "まだ", empty: "まだ聞いていない動画はありません" },
+  done: { icon: CircleCheck, title: "済み", empty: "済みの動画はまだありません" },
+};
+
+export function CategoryVideos({ major, minor, filter }: { major?: string; minor?: string; filter?: VideoFilter }) {
   const [videos, setVideos] = useState<VideoItem[]>([]);
   const [hasMore, setHasMore] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -84,8 +105,10 @@ export function CategoryVideos({ major, minor }: { major: string; minor?: string
     async (before?: number) => {
       setLoading(true);
       try {
-        const q = new URLSearchParams({ limit: String(PAGE), major });
+        const q = new URLSearchParams({ limit: String(PAGE) });
+        if (major) q.set("major", major);
         if (minor) q.set("minor", minor);
+        if (filter) q.set("filter", filter);
         if (before) q.set("before", String(before));
         const res = await apiGet<{ videos: VideoItem[] }>(`/api/videos?${q}`);
         setVideos((prev) => (before ? [...prev, ...res.videos] : res.videos));
@@ -94,26 +117,27 @@ export function CategoryVideos({ major, minor }: { major: string; minor?: string
         setLoading(false);
       }
     },
-    [major, minor],
+    [major, minor, filter],
   );
 
   useEffect(() => {
     void load();
   }, [load]);
 
-  const Icon = categoryIcon(major, minor ?? null);
+  const f = filter ? FILTERS[filter] : null;
+  const Icon = f ? f.icon : categoryIcon(major ?? null, minor ?? null);
   return (
     <>
-      <div className={`cat-head t-${tone(major)}`}>
+      <div className={`cat-head ${f ? `f-${filter}` : `t-${tone(major ?? null)}`}`}>
         <span className="tile-icon">
           <Icon size={26} />
         </span>
         <div>
-          <h1>{minor ?? major}</h1>
+          <h1>{f ? f.title : (minor ?? major)}</h1>
           {minor && <span className="muted small">{major}</span>}
         </div>
       </div>
-      {!loading && videos.length === 0 && <Empty icon={Inbox}>まだ動画がありません</Empty>}
+      {!loading && videos.length === 0 && <Empty icon={f ? f.icon : Inbox}>{f ? f.empty : "まだ動画がありません"}</Empty>}
       <DayGroups videos={videos} />
       {hasMore && (
         <button type="button" className="btn ghost wide" disabled={loading} onClick={() => load(videos[videos.length - 1]?.lastSeenAt)}>

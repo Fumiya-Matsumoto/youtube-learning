@@ -5,6 +5,16 @@ import { authRoutes } from "./auth/routes";
 import { requireSession } from "./auth/session";
 import { timingSafeEqual } from "./lib/crypto";
 import { captureVideo, readCaptureInput } from "./videos/capture";
+import {
+  learningStats,
+  markArticleRead,
+  PROGRESS_COLUMNS,
+  type ProgressRow,
+  setFavorite,
+  setWatched,
+  toProgress,
+  videoQuizStats,
+} from "./learning/progress";
 import { getSyncState, listRecentVideos } from "./videos/repo";
 import { SYNC_STATE_KEY, type SyncResult } from "./sync/youtube";
 import { classifyPending, setCategoryManually } from "./ai/classify";
@@ -59,6 +69,7 @@ export function createApp() {
       before: Number.isFinite(before) ? before : undefined,
       major: c.req.query("major") || undefined,
       minor: c.req.query("minor") || undefined,
+      filter: (["favorite", "todo", "done"] as const).find((f) => f === c.req.query("filter")),
     });
     return c.json({ videos });
   });
@@ -151,12 +162,12 @@ export function createApp() {
     const id = c.req.param("id");
     const video = await c.env.DB.prepare(
       `SELECT id, title, channel_title, description, duration_seconds, category_major, category_minor,
-              summary_status, summary_error, ai_tags FROM videos WHERE id = ?1`,
+              summary_status, summary_error, ai_tags, ${PROGRESS_COLUMNS} FROM videos v WHERE id = ?1`,
     )
       .bind(id)
-      .first<Record<string, unknown>>();
+      .first<Record<string, unknown> & ProgressRow>();
     if (!video) return c.json({ error: "not_found" }, 404);
-    const [summary, concepts, events, next] = await Promise.all([
+    const [summary, concepts, events, next, quiz] = await Promise.all([
       c.env.DB.prepare("SELECT short, chapters, next_to_learn, article, created_at FROM summaries WHERE video_id = ?1")
         .bind(id)
         .first<{ short: string; chapters: string; next_to_learn: string; article: string | null; created_at: number }>(),
@@ -170,9 +181,13 @@ export function createApp() {
       )
         .bind(id)
         .all(),
+      videoQuizStats(c.env.DB, id),
     ]);
+    const { watched, favorite_at, article_read_at, has_takeout, cards, answered, mastered, ...videoFields } = video;
     return c.json({
-      video: { ...video, ai_tags: video.ai_tags ? JSON.parse(String(video.ai_tags)) : [] },
+      video: { ...videoFields, ai_tags: video.ai_tags ? JSON.parse(String(video.ai_tags)) : [] },
+      progress: toProgress({ watched, favorite_at, article_read_at, has_takeout, cards, answered, mastered }),
+      quiz,
       summary: summary
         ? {
             short: JSON.parse(summary.short),
@@ -189,6 +204,25 @@ export function createApp() {
       nextVideos: next.results,
     });
   });
+
+  api.post("/videos/:id/watched", async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as { on?: unknown };
+    const ok = await setWatched(c.env.DB, c.req.param("id"), body.on !== false);
+    return ok ? c.json({ ok: true }) : c.json({ error: "not_found" }, 404);
+  });
+
+  api.post("/videos/:id/favorite", async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as { on?: unknown };
+    const ok = await setFavorite(c.env.DB, c.req.param("id"), body.on !== false);
+    return ok ? c.json({ ok: true }) : c.json({ error: "not_found" }, 404);
+  });
+
+  api.post("/videos/:id/read", async (c) => {
+    const ok = await markArticleRead(c.env.DB, c.req.param("id"));
+    return ok ? c.json({ ok: true }) : c.json({ error: "not_found" }, 404);
+  });
+
+  api.get("/stats", async (c) => c.json(await learningStats(c.env.DB)));
 
   api.get("/videos/:id/cards", async (c) => c.json({ cards: await cardsForVideo(c.env.DB, c.req.param("id")) }));
 
@@ -227,7 +261,7 @@ export function createApp() {
       gradeComment: typeof body.gradeComment === "string" ? body.gradeComment.slice(0, 500) : undefined,
     });
     if (!r) return c.json({ error: "not_found" }, 404);
-    return c.json({ ok: true, due: r.due });
+    return c.json({ ok: true, due: r.due, correct: r.correct === 1 });
   });
 
   api.post("/review/:cardId/grade", async (c) => {

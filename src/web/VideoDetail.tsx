@@ -1,13 +1,13 @@
 import {
-  AlertTriangle, BookOpen, Brain, CalendarClock, ChevronRight, Clock3, Compass, FlaskConical, Footprints, Lightbulb,
-  type LucideIcon, Pencil, Play, Quote, RefreshCw, Sparkles, X,
+  AlertTriangle, BookOpen, Brain, CalendarClock, Check, ChevronRight, Clock3, Compass, FlaskConical, Footprints, Heart,
+  Lightbulb, type LucideIcon, Pencil, Play, Quote, RefreshCw, Sparkles, X,
 } from "lucide-react";
 import { Fragment, type ReactNode, type RefObject, useCallback, useEffect, useRef, useState } from "react";
 import { type ArticleSection, apiGet, apiPost, type CalloutKind, type VideoDetailData } from "./api";
 import { CategoryPicker } from "./CategoryPicker";
 import { formatDay, formatDue, formatDuration } from "./format";
 import { formatTimestamp, thumbUrl, useNav, youtubeUrl } from "./nav";
-import { CategoryBadge, Dots, Section, SourceIcons, tone, VideoRow } from "./ui";
+import { CategoryBadge, Dots, percent, Section, SourceIcons, StageMeter, tone, VideoRow } from "./ui";
 
 /**
  * 動画の詳細 ＝ 3 分で読める要約記事。
@@ -26,6 +26,29 @@ export function VideoDetail({ id }: { id: string }) {
   useEffect(() => {
     void load();
   }, [load]);
+
+  // 記事を最後まで読んだら「読んだ」を記録する（1 回だけ）
+  const readSent = useRef(false);
+  useEffect(() => {
+    if (!data?.summary?.article || data.progress.articleRead || readSent.current || progress < 0.92) return;
+    readSent.current = true;
+    apiPost(`/api/videos/${id}/read`)
+      .then(load)
+      .catch(() => {
+        readSent.current = false;
+      });
+  }, [data, progress, id, load]);
+
+  async function toggle(kind: "watched" | "favorite") {
+    if (!data) return;
+    const on = !data.progress[kind];
+    setData({ ...data, progress: { ...data.progress, [kind]: on } }); // 押した瞬間に反映する
+    try {
+      await apiPost(`/api/videos/${id}/${kind}`, { on });
+    } finally {
+      await load();
+    }
+  }
 
   async function summarize() {
     setBusy(true);
@@ -61,6 +84,30 @@ export function VideoDetail({ id }: { id: string }) {
         </span>
         {v.duration_seconds != null && <span className="dur">{formatDuration(v.duration_seconds)}</span>}
       </a>
+
+      <div className="status-row">
+        <button
+          type="button"
+          className={`toggle t-done${data.progress.watched ? " on" : ""}`}
+          aria-pressed={data.progress.watched}
+          aria-label="済み"
+          onClick={() => toggle("watched")}
+        >
+          <Check size={18} strokeWidth={3} />
+          <span>済み</span>
+        </button>
+        <button
+          type="button"
+          className={`toggle t-fav${data.progress.favorite ? " on" : ""}`}
+          aria-pressed={data.progress.favorite}
+          aria-label="いいね"
+          onClick={() => toggle("favorite")}
+        >
+          <Heart size={18} strokeWidth={2.4} fill={data.progress.favorite ? "currentColor" : "none"} />
+          <span>いいね</span>
+        </button>
+        <StageMeter stage={data.progress.stage} steps={s ? 4 : 1} />
+      </div>
 
       <header className="a-head">
         <div className="kicker">
@@ -134,12 +181,35 @@ export function VideoDetail({ id }: { id: string }) {
                 <Brain size={22} strokeWidth={2.2} />
                 <b>思い出せる？</b>
               </div>
+              {data.quiz.answers > 0 && (
+                <div className="numbers">
+                  <span>
+                    <b>{data.quiz.answers}</b>
+                    <small>回</small>
+                  </span>
+                  <span>
+                    <b>{percent(data.quiz.correctRate)}</b>
+                    <small>正解</small>
+                  </span>
+                  {data.quiz.lastAnsweredAt && (
+                    <span>
+                      <b>{formatDay(data.quiz.lastAnsweredAt)}</b>
+                      <small>最後</small>
+                    </span>
+                  )}
+                </div>
+              )}
               {data.concepts.length > 0 && (
                 <ul className="concepts">
                   {data.concepts.map((c) => (
                     <li key={c.id}>
                       <span className="c-name">{c.name}</span>
                       <Dots value={c.dots} />
+                      {c.answers > 0 && (
+                        <span className="c-stat">
+                          {c.answers}回・{percent(c.correctRate)}
+                        </span>
+                      )}
                       {c.nextDue && (
                         <span className="due" title="次の復習">
                           <CalendarClock size={12} /> {formatDue(c.nextDue)}

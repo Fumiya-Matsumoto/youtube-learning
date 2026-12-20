@@ -29,7 +29,7 @@
 - **ライブラリ:** 小分類のタイル（本数と正答率）→ その分類の動画
 - **復習:** 今日の 5 問と、分類ごとの定着度
 
-動画の詳細は、動画を見返さなくても 3 分で中身を思い出せる要約記事です（見出し・リード・3 行で・節ごとの本文と補足と表・用語・明日から・概念の定着度とクイズ・次に聞く）。どこからでも開けます。同期・URL での記録・Takeout・小分類の追加は右上の歯車です。アイコンは [lucide](https://lucide.dev/)（lucide-react）を使っています。
+動画の詳細は、動画を見返さなくても 3 分で中身を思い出せる要約記事です（見出し・リード・3 行で・節ごとの本文と補足と表・用語・明日から・概念の定着度とクイズ・次に聞く）。「済み」「いいね」（アプリの中だけの印）、学習の段階（聞いた→読んだ→解いた→定着）、この動画の取組数と正解率も出ます。復習タブには取組数・30 日の正解率・8 週間の推移、ライブラリにはいいね・まだ・済みの近道があります。どこからでも開けます。同期・URL での記録・Takeout・小分類の追加は右上の歯車です。アイコンは [lucide](https://lucide.dev/)（lucide-react）を使っています。
 
 ## フォルダ構成
 
@@ -186,7 +186,7 @@ npm run dev                      # http://localhost:8787 を開く
 | GET | `/auth/login` | なし | Google ログインを始める |
 | POST | `/auth/logout` | セッション | ログアウト |
 | GET | `/api/me` | セッション | ログイン中のアカウント |
-| GET | `/api/videos` | セッション | 最後に触れた日時の新しい順の動画（`limit`・`before`・`major`・`minor`） |
+| GET | `/api/videos` | セッション | 最後に触れた日時の新しい順の動画（`limit`・`before`・`major`・`minor`・`filter=favorite・todo・done`） |
 | POST | `/api/videos/capture` | セッション | URL を貼って記録（`{"url": "..."}`） |
 | GET / POST | `/api/sync` | セッション | 最後の同期結果を見る／今すぐ同期して分類する |
 | GET / POST | `/api/categories` | セッション | カテゴリと本数の一覧／小分類を追加する（`{"major", "minor"}`） |
@@ -201,6 +201,10 @@ npm run dev                      # http://localhost:8787 を開く
 | POST | `/api/review/:cardId/grade` | セッション | 記述式の答えを Claude が採点（`{"answer": "..."}`） |
 | GET | `/api/mastery` | セッション | カテゴリ別の定着度（直近 30 日の正答率） |
 | GET | `/api/home` | セッション | 今日の復習の残り・連続日数・届いた記事 |
+| GET | `/api/stats` | セッション | 取組数・正解率・週ごとの推移・段階ごとの本数 |
+| POST | `/api/videos/:id/watched` | セッション | 済みにする（`{"on": false}` で未に戻す） |
+| POST | `/api/videos/:id/favorite` | セッション | いいねを付ける（`{"on": false}` で外す） |
+| POST | `/api/videos/:id/read` | セッション | 記事を読んだと記録する |
 | GET | `/api/queue` | セッション | 「ラン用」のまだ聞いていない動画 |
 | GET | `/api/videos/:id/cards` | セッション | その動画の問題（この動画でクイズ） |
 | GET | `/api/next` | セッション | まだ見ていない「次の動画」 |

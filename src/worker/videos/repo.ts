@@ -1,3 +1,4 @@
+import { PROGRESS_COLUMNS, type ProgressRow, toProgress, type VideoProgress, WATCHED_SQL } from "../learning/progress";
 import type { VideoMetadata } from "../youtube/client";
 
 export type EventSource = "like" | "playlist" | "capture" | "takeout";
@@ -121,12 +122,15 @@ export interface VideoListItem {
   categoryMinor: string | null;
   lastSeenAt: number;
   sources: EventSource[];
+  progress: VideoProgress;
 }
 
-/** 最後に触れた日時の新しい順に動画を並べる */
+export type VideoFilter = "favorite" | "todo" | "done";
+
+/** 最後に触れた日時の新しい順に動画を並べる。filter で「いいね」「まだ」「済み」に絞れる */
 export async function listRecentVideos(
   db: D1Database,
-  opts: { limit: number; before?: number; major?: string; minor?: string },
+  opts: { limit: number; before?: number; major?: string; minor?: string; filter?: VideoFilter },
 ): Promise<VideoListItem[]> {
   const where: string[] = [];
   const binds: unknown[] = [];
@@ -138,6 +142,9 @@ export async function listRecentVideos(
     binds.push(opts.minor);
     where.push(`v.category_minor = ?${binds.length}`);
   }
+  if (opts.filter === "favorite") where.push("v.favorite_at IS NOT NULL");
+  if (opts.filter === "todo") where.push(`NOT ${WATCHED_SQL}`);
+  if (opts.filter === "done") where.push(WATCHED_SQL);
   binds.push(opts.before ?? Number.MAX_SAFE_INTEGER);
   const beforeIdx = binds.length;
   binds.push(opts.limit);
@@ -145,7 +152,8 @@ export async function listRecentVideos(
   const res = await db
     .prepare(
       `SELECT v.id, v.title, v.channel_title, v.duration_seconds, v.category_major, v.category_minor,
-              MAX(e.occurred_at) AS last_seen_at, GROUP_CONCAT(DISTINCT e.source) AS sources
+              MAX(e.occurred_at) AS last_seen_at, GROUP_CONCAT(DISTINCT e.source) AS sources,
+              ${PROGRESS_COLUMNS}
        FROM videos v JOIN video_events e ON e.video_id = v.id
        ${where.length ? `WHERE ${where.join(" AND ")}` : ""}
        GROUP BY v.id
@@ -154,16 +162,18 @@ export async function listRecentVideos(
        LIMIT ?${limitIdx}`,
     )
     .bind(...binds)
-    .all<{
-      id: string;
-      title: string | null;
-      channel_title: string | null;
-      duration_seconds: number | null;
-      category_major: string | null;
-      category_minor: string | null;
-      last_seen_at: number;
-      sources: string | null;
-    }>();
+    .all<
+      {
+        id: string;
+        title: string | null;
+        channel_title: string | null;
+        duration_seconds: number | null;
+        category_major: string | null;
+        category_minor: string | null;
+        last_seen_at: number;
+        sources: string | null;
+      } & ProgressRow
+    >();
   return res.results.map((r) => ({
     id: r.id,
     title: r.title,
@@ -173,6 +183,7 @@ export async function listRecentVideos(
     categoryMinor: r.category_minor,
     lastSeenAt: r.last_seen_at,
     sources: (r.sources?.split(",") ?? []) as EventSource[],
+    progress: toProgress(r),
   }));
 }
 

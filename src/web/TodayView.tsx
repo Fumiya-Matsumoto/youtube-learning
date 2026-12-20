@@ -107,6 +107,7 @@ export function DayGroups({ videos }: { videos: VideoItem[] }) {
               major={v.categoryMajor}
               minor={v.categoryMinor}
               sources={v.sources}
+              progress={v.progress}
             />
           ))}
         </div>

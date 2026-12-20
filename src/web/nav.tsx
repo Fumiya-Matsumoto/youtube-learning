@@ -6,6 +6,7 @@ export type Screen =
   | { kind: "video"; id: string }
   | { kind: "review"; videoId?: string }
   | { kind: "category"; major: string; minor?: string }
+  | { kind: "list"; filter: "favorite" | "todo" | "done" }
   | { kind: "settings" };
 
 export interface Nav {

@@ -1,9 +1,9 @@
 import {
-  Blocks, Bot, Briefcase, Circle, Database, Dumbbell, Footprints, Heart, History, Layout, ListMusic, type LucideIcon, Mic,
-  Newspaper, Play, Server, Share2, Sparkles, Trophy, Tv,
+  Blocks, BookOpen, Bot, Briefcase, Check, Circle, Database, Dumbbell, Footprints, Headphones, Heart, History, Layout,
+  ListChecks, ListMusic, type LucideIcon, Mic, Newspaper, Play, Server, Share2, Sparkles, Trophy, Tv,
 } from "lucide-react";
 import type { ReactNode } from "react";
-import type { EventSource } from "./api";
+import type { EventSource, Stage, VideoProgress } from "./api";
 import { formatDuration } from "./format";
 import { thumbUrl, useNav } from "./nav";
 
@@ -84,6 +84,7 @@ export function VideoRow({
   major,
   minor,
   sources,
+  progress,
   trailing,
 }: {
   id: string;
@@ -93,6 +94,7 @@ export function VideoRow({
   major?: string | null;
   minor?: string | null;
   sources?: EventSource[];
+  progress?: VideoProgress;
   trailing?: ReactNode;
 }) {
   const nav = useNav();
@@ -104,6 +106,16 @@ export function VideoRow({
           <span className="vrow-title">{title ?? id}</span>
           <span className="vrow-meta">
             {major !== undefined && <CategoryBadge major={major ?? null} minor={minor ?? null} size={12} />}
+            {progress?.favorite && (
+              <span className="mark-fav" aria-label="いいね">
+                <Heart size={12} fill="currentColor" strokeWidth={0} />
+              </span>
+            )}
+            {progress?.watched && (
+              <span className="mark-done" aria-label="済み">
+                <Check size={11} strokeWidth={3.2} />
+              </span>
+            )}
             {sources && <SourceIcons sources={sources} />}
             {channel && <span className="vrow-ch">{channel}</span>}
           </span>
@@ -176,4 +188,30 @@ export function PlayLink({ href, label }: { href: string; label: string }) {
       <Play size={18} fill="currentColor" />
     </a>
   );
+}
+
+/** 学習の段階（聞いた・読んだ・解いた・定着）。0 は「まだ」 */
+export const STAGES: { icon: LucideIcon; label: string }[] = [
+  { icon: Headphones, label: "聞いた" },
+  { icon: BookOpen, label: "読んだ" },
+  { icon: ListChecks, label: "解いた" },
+  { icon: Trophy, label: "定着" },
+];
+
+/** 段階をトラックのレーンのように左から塗っていく */
+export function StageMeter({ stage, steps = 4 }: { stage: Stage; steps?: number }) {
+  return (
+    <ol className="stages" aria-label={`学習の段階：${stage === 0 ? "まだ" : STAGES[stage - 1]!.label}`}>
+      {STAGES.slice(0, steps).map(({ icon: Icon, label }, i) => (
+        <li key={label} className={i < stage ? "on" : i === stage ? "next" : ""}>
+          <Icon size={15} strokeWidth={2.3} aria-hidden="true" />
+          <span>{label}</span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+export function percent(rate: number | null | undefined): string {
+  return rate == null ? "–" : `${Math.round(rate * 100)}%`;
 }

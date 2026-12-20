@@ -14,7 +14,39 @@ export interface VideoItem {
   categoryMinor: string | null;
   lastSeenAt: number;
   sources: EventSource[];
+  progress: VideoProgress;
 }
+
+/** 学習の段階：0 まだ・1 聞いた・2 記事を読んだ・3 全問解いた・4 定着 */
+export type Stage = 0 | 1 | 2 | 3 | 4;
+
+export interface VideoProgress {
+  watched: boolean;
+  favorite: boolean;
+  articleRead: boolean;
+  stage: Stage;
+}
+
+export interface QuizStats {
+  answers: number;
+  correct: number;
+  correctRate: number | null;
+  lastAnsweredAt: number | null;
+}
+
+export interface LearningStats {
+  total: QuizStats;
+  last30: QuizStats;
+  weeks: { start: number; answers: number; correctRate: number | null }[];
+  stages: number[];
+  videos: number;
+  watched: number;
+  favorites: number;
+  articlesRead: number;
+  cards: { total: number; started: number; mastered: number };
+}
+
+export type VideoFilter = "favorite" | "todo" | "done";
 
 export interface SyncResult {
   at: number;
@@ -130,8 +162,12 @@ export interface VideoDetailData {
     cards: number;
     dots: number;
     nextDue: number | null;
+    answers: number;
+    correctRate: number | null;
     otherVideos: { id: string; title: string | null }[];
   }[];
+  progress: VideoProgress;
+  quiz: QuizStats;
   sources: EventSource[];
   lastSeenAt: number | null;
   nextVideos: { video_id: string; title: string | null; channel_title: string | null; duration_seconds: number | null }[];

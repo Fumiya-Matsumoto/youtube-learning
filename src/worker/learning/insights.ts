@@ -87,7 +87,7 @@ export interface QueueItem {
 
 /**
  * 「ラン用」リストにあって、まだ聞いていない動画。
- * リストに入れたあとで視聴履歴か記録が入ったものは聞いたとみなして外す。
+ * リストに入れたあとで視聴履歴か記録が入ったもの、自分で「済み」にしたものは外す。
  */
 export async function runQueue(db: D1Database, limit = 50): Promise<QueueItem[]> {
   const res = await db
@@ -99,6 +99,7 @@ export async function runQueue(db: D1Database, limit = 50): Promise<QueueItem[]>
        WHERE NOT EXISTS (
          SELECT 1 FROM video_events e WHERE e.video_id = p.video_id AND e.source IN ('takeout', 'capture') AND e.occurred_at > p.added_at
        )
+         AND COALESCE(v.watched, 0) = 0
        ORDER BY p.added_at DESC LIMIT ?1`,
     )
     .bind(limit)
@@ -131,6 +132,8 @@ export interface ConceptInsight {
   cards: number;
   dots: number;
   nextDue: number | null;
+  answers: number;
+  correctRate: number | null;
   otherVideos: { id: string; title: string | null }[];
 }
 
@@ -140,14 +143,26 @@ export async function conceptInsights(db: D1Database, videoId: string): Promise<
     .prepare(
       `SELECT c.id, c.name, cv.explanation,
               COUNT(q.id) AS cards, MIN(q.due) AS next_due, SUM(q.reps) AS reps,
-              AVG(CASE WHEN q.reps > 0 THEN json_extract(q.fsrs, '$.stability') END) AS stability
+              AVG(CASE WHEN q.reps > 0 THEN json_extract(q.fsrs, '$.stability') END) AS stability,
+              (SELECT COUNT(*) FROM review_logs l JOIN quiz_cards q2 ON q2.id = l.card_id WHERE q2.concept_id = c.id) AS answers,
+              (SELECT SUM(COALESCE(l.correct, 0)) FROM review_logs l JOIN quiz_cards q2 ON q2.id = l.card_id WHERE q2.concept_id = c.id) AS correct
        FROM concept_videos cv JOIN concepts c ON c.id = cv.concept_id
        LEFT JOIN quiz_cards q ON q.concept_id = c.id AND q.suspended = 0
        WHERE cv.video_id = ?1
        GROUP BY c.id ORDER BY c.id`,
     )
     .bind(videoId)
-    .all<{ id: number; name: string; explanation: string | null; cards: number; next_due: number | null; reps: number | null; stability: number | null }>();
+    .all<{
+      id: number;
+      name: string;
+      explanation: string | null;
+      cards: number;
+      next_due: number | null;
+      reps: number | null;
+      stability: number | null;
+      answers: number;
+      correct: number | null;
+    }>();
   const out: ConceptInsight[] = [];
   for (const r of res.results) {
     const others = await db
@@ -164,6 +179,8 @@ export async function conceptInsights(db: D1Database, videoId: string): Promise<
       cards: r.cards,
       dots: masteryDots(r.stability, r.reps ?? 0),
       nextDue: r.next_due,
+      answers: r.answers,
+      correctRate: r.answers ? (r.correct ?? 0) / r.answers : null,
       otherVideos: others.results,
     });
   }
