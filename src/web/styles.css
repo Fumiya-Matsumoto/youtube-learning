@@ -53,3 +53,23 @@ body { margin: 0; background: var(--bg); color: var(--fg); -webkit-text-size-adj
 .tag { font-size: 11px; padding: 1px 6px; border-radius: 999px; border: 1px solid var(--border); color: var(--muted); }
 .tag-like { border-color: #ef4444; color: #ef4444; }
 .tag-playlist { border-color: var(--accent); color: var(--accent); }
+.main { padding-bottom: calc(72px + env(safe-area-inset-bottom)); }
+.tabbar { position: fixed; bottom: 0; left: 0; right: 0; display: flex; justify-content: center; gap: 0; background: var(--card); border-top: 1px solid var(--border); padding-bottom: env(safe-area-inset-bottom); }
+.tabbar button { flex: 1; max-width: 320px; background: none; border: 0; padding: 14px 0; font-size: 15px; color: var(--muted); }
+.tabbar button.active { color: var(--fg); font-weight: 700; }
+.video a { color: inherit; text-decoration: none; }
+.video .title { font-size: 14px; line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.tag-cat { background: none; cursor: pointer; font-family: inherit; }
+.cat-major, .cat-minor { width: 100%; background: none; border: 0; color: inherit; font: inherit; text-align: left; padding: 0; cursor: pointer; }
+.cat-list { list-style: none; margin: 4px 0 0; padding: 0; }
+.cat-minor { padding: 10px 0; border-top: 1px solid var(--border); margin: 0; }
+.cat-minor:disabled { opacity: 0.45; cursor: default; }
+.count { color: var(--muted); font-size: 14px; }
+.back { padding: 0 0 8px; }
+.sheet-backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.4); display: flex; align-items: flex-end; justify-content: center; z-index: 10; }
+.sheet { background: var(--card); width: 100%; max-width: 640px; border-radius: 16px 16px 0 0; padding: 16px 16px calc(16px + env(safe-area-inset-bottom)); display: grid; gap: 10px; }
+.sheet h2 { margin: 0; font-size: 16px; }
+.sheet select { padding: 10px; font-size: 16px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); color: var(--fg); }
+.check { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; }
+.actions { display: flex; justify-content: flex-end; gap: 8px; }
+.button.inline { width: auto; margin-top: 0; padding: 8px 14px; font-size: 14px; }

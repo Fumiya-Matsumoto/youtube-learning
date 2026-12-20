@@ -57,3 +57,14 @@ export async function apiPost<T>(path: string, body?: unknown): Promise<T> {
     }),
   );
 }
+
+export async function apiPatch<T>(path: string, body: unknown): Promise<T> {
+  return handle<T>(
+    await fetch(path, {
+      method: "PATCH",
+      credentials: "same-origin",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    }),
+  );
+}

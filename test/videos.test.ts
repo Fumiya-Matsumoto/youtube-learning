@@ -1,19 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { recordEvents } from "../src/worker/videos/repo";
-import { cookieHeader, env, workerFetch } from "./helpers";
-import { createSession } from "../src/worker/auth/session";
-
-async function sessionCookie(): Promise<string> {
-  // テスト用にセッションを直接作る
-  const { Hono } = await import("hono");
-  const app = new Hono<{ Bindings: typeof env }>();
-  app.get("/", async (c) => {
-    await createSession(c as never, "me@example.com");
-    return c.text("ok");
-  });
-  const res = await app.request("https://app.example.com/", {}, env);
-  return cookieHeader(res);
-}
+import { env, sessionCookie, workerFetch } from "./helpers";
 
 describe("GET /api/videos", () => {
   it("requires a session", async () => {

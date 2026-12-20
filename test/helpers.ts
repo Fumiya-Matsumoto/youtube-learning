@@ -22,4 +22,17 @@ export function fakeIdToken(claims: Record<string, unknown>): string {
   return `${enc({ alg: "RS256", typ: "JWT" })}.${enc(claims)}.sig`;
 }
 
+/** テスト用にログイン済みのセッション Cookie を直接作る */
+export async function sessionCookie(): Promise<string> {
+  const { Hono } = await import("hono");
+  const { createSession } = await import("../src/worker/auth/session");
+  const app = new Hono<{ Bindings: typeof env }>();
+  app.get("/", async (c) => {
+    await createSession(c as never, "me@example.com");
+    return c.text("ok");
+  });
+  const res = await app.request("https://app.example.com/", {}, env);
+  return cookieHeader(res);
+}
+
 export { env };

@@ -6,7 +6,9 @@ import { requireSession } from "./auth/session";
 import { timingSafeEqual } from "./lib/crypto";
 import { captureVideo, readCaptureInput } from "./videos/capture";
 import { getSyncState, listRecentVideos } from "./videos/repo";
-import { SYNC_STATE_KEY, syncYouTube, type SyncResult } from "./sync/youtube";
+import { SYNC_STATE_KEY, type SyncResult } from "./sync/youtube";
+import { classifyPending, setCategoryManually } from "./ai/classify";
+import { runScheduledJobs } from "./jobs";
 
 export function createApp() {
   const app = new Hono<AppEnv>();
@@ -68,7 +70,66 @@ export function createApp() {
   });
 
   api.post("/sync", async (c) => {
-    return c.json({ youtube: await syncYouTube(c.env) });
+    const result = await runScheduledJobs(c.env);
+    return c.json(result);
+  });
+
+  api.get("/categories", async (c) => {
+    const res = await c.env.DB.prepare(
+      `SELECT c.major, c.minor, c.sort_order, COUNT(v.id) AS count
+       FROM categories c LEFT JOIN videos v ON v.category_major = c.major AND v.category_minor = c.minor
+       GROUP BY c.major, c.minor ORDER BY c.sort_order, c.major, c.minor`,
+    ).all<{ major: string; minor: string; sort_order: number; count: number }>();
+    const pending = await c.env.DB.prepare(
+      "SELECT COUNT(*) AS n FROM videos WHERE category_major IS NULL AND metadata_fetched_at IS NOT NULL",
+    ).first<{ n: number }>();
+    return c.json({ categories: res.results, uncategorized: pending?.n ?? 0 });
+  });
+
+  api.post("/categories", async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as { major?: unknown; minor?: unknown };
+    const major = typeof body.major === "string" ? body.major.trim() : "";
+    const minor = typeof body.minor === "string" ? body.minor.trim() : "";
+    if (!major || !minor || major.length > 40 || minor.length > 40) {
+      return c.json({ error: "invalid_category" }, 400);
+    }
+    const max = await c.env.DB.prepare("SELECT MAX(sort_order) AS m FROM categories WHERE major = ?1")
+      .bind(major)
+      .first<{ m: number | null }>();
+    await c.env.DB.prepare(
+      "INSERT INTO categories (major, minor, sort_order) VALUES (?1, ?2, ?3) ON CONFLICT DO NOTHING",
+    )
+      .bind(major, minor, (max?.m ?? 800) + 1)
+      .run();
+    return c.json({ ok: true });
+  });
+
+  api.patch("/videos/:id/category", async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as {
+      major?: unknown;
+      minor?: unknown;
+      applyToChannel?: unknown;
+    };
+    if (typeof body.major !== "string" || typeof body.minor !== "string") {
+      return c.json({ error: "invalid_category" }, 400);
+    }
+    try {
+      const r = await setCategoryManually(
+        c.env.DB,
+        c.req.param("id"),
+        { major: body.major, minor: body.minor },
+        body.applyToChannel !== false,
+      );
+      if (!r.updated) return c.json({ error: "not_found" }, 404);
+      return c.json({ ok: true, channelUpdated: r.channelUpdated });
+    } catch (err) {
+      if (err instanceof Error && err.message === "unknown_category") return c.json({ error: "unknown_category" }, 400);
+      throw err;
+    }
+  });
+
+  api.post("/classify", async (c) => {
+    return c.json(await classifyPending(c.env));
   });
 
   app.route("/api", api);

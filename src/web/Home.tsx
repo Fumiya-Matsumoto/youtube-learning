@@ -1,5 +1,6 @@
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { ApiError, apiGet, apiPost, type Me, type SyncResult, type VideoItem } from "./api";
+import { CategoryPicker } from "./CategoryPicker";
 import { dayKey, formatDateTime, formatDay, formatDuration, SOURCE_LABEL } from "./format";
 
 const PAGE = 30;
@@ -63,7 +64,7 @@ export function Home({ me }: { me: Me }) {
       <section className="card">
         <h2>最近の動画</h2>
         {videos.length === 0 && !loading && <p className="muted">まだ動画がありません。「今すぐ同期」を押してください。</p>}
-        <VideoList videos={videos} />
+        <VideoList videos={videos} onChanged={() => load()} />
         {hasMore && (
           <button
             type="button"
@@ -139,37 +140,56 @@ function CaptureForm({ onCaptured }: { onCaptured: () => void }) {
   );
 }
 
-export function VideoList({ videos }: { videos: VideoItem[] }) {
+export function VideoList({ videos, onChanged }: { videos: VideoItem[]; onChanged?: () => void }) {
+  const [editing, setEditing] = useState<VideoItem | null>(null);
   let lastDay = "";
   return (
-    <ul className="videos">
-      {videos.map((v) => {
-        const key = dayKey(v.lastSeenAt);
-        const header = key !== lastDay ? formatDay(v.lastSeenAt) : null;
-        lastDay = key;
-        return (
-          <li key={v.id}>
-            {header && <div className="day">{header}</div>}
-            <a className="video" href={`https://www.youtube.com/watch?v=${v.id}`} target="_blank" rel="noreferrer">
-              <img src={`https://i.ytimg.com/vi/${v.id}/mqdefault.jpg`} alt="" loading="lazy" />
-              <div className="meta">
-                <div className="title">{v.title ?? v.id}</div>
-                <div className="sub">
-                  {[v.channelTitle, formatDuration(v.durationSeconds)].filter(Boolean).join(" · ")}
-                </div>
-                <div className="tags">
-                  {v.sources.map((s) => (
-                    <span key={s} className={`tag tag-${s}`}>
-                      {SOURCE_LABEL[s]}
-                    </span>
-                  ))}
-                  {v.categoryMinor && <span className="tag">{v.categoryMinor}</span>}
+    <>
+      <ul className="videos">
+        {videos.map((v) => {
+          const key = dayKey(v.lastSeenAt);
+          const header = key !== lastDay ? formatDay(v.lastSeenAt) : null;
+          lastDay = key;
+          return (
+            <li key={v.id}>
+              {header && <div className="day">{header}</div>}
+              <div className="video">
+                <a href={`https://www.youtube.com/watch?v=${v.id}`} target="_blank" rel="noreferrer">
+                  <img src={`https://i.ytimg.com/vi/${v.id}/mqdefault.jpg`} alt="" loading="lazy" />
+                </a>
+                <div className="meta">
+                  <a className="title" href={`https://www.youtube.com/watch?v=${v.id}`} target="_blank" rel="noreferrer">
+                    {v.title ?? v.id}
+                  </a>
+                  <div className="sub">
+                    {[v.channelTitle, formatDuration(v.durationSeconds)].filter(Boolean).join(" · ")}
+                  </div>
+                  <div className="tags">
+                    {v.sources.map((s) => (
+                      <span key={s} className={`tag tag-${s}`}>
+                        {SOURCE_LABEL[s]}
+                      </span>
+                    ))}
+                    <button type="button" className="tag tag-cat" onClick={() => setEditing(v)}>
+                      {v.categoryMinor ?? "未分類"} ✎
+                    </button>
+                  </div>
                 </div>
               </div>
-            </a>
-          </li>
-        );
-      })}
-    </ul>
+            </li>
+          );
+        })}
+      </ul>
+      {editing && (
+        <CategoryPicker
+          video={editing}
+          onClose={() => setEditing(null)}
+          onSaved={() => {
+            setEditing(null);
+            onChanged?.();
+          }}
+        />
+      )}
+    </>
   );
 }

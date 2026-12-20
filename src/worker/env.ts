@@ -15,6 +15,8 @@ export interface Env {
   CAPTURE_TOKEN?: string;
   /** 同期する自作プレイリストの名前（既定は「ラン用」） */
   RUN_PLAYLIST_TITLE?: string;
+  /** Claude API のキー（分類・要約・クイズ） */
+  ANTHROPIC_API_KEY?: string;
 }
 
 export type AppEnv = {
