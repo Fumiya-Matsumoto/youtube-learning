@@ -157,9 +157,9 @@ export function createApp() {
       .first<Record<string, unknown>>();
     if (!video) return c.json({ error: "not_found" }, 404);
     const [summary, concepts, events, next] = await Promise.all([
-      c.env.DB.prepare("SELECT short, chapters, next_to_learn, created_at FROM summaries WHERE video_id = ?1")
+      c.env.DB.prepare("SELECT short, chapters, next_to_learn, article, created_at FROM summaries WHERE video_id = ?1")
         .bind(id)
-        .first<{ short: string; chapters: string; next_to_learn: string; created_at: number }>(),
+        .first<{ short: string; chapters: string; next_to_learn: string; article: string | null; created_at: number }>(),
       conceptInsights(c.env.DB, id),
       c.env.DB.prepare("SELECT source, occurred_at FROM video_events WHERE video_id = ?1 ORDER BY occurred_at DESC LIMIT 20")
         .bind(id)
@@ -178,6 +178,7 @@ export function createApp() {
             short: JSON.parse(summary.short),
             chapters: JSON.parse(summary.chapters),
             nextToLearn: JSON.parse(summary.next_to_learn),
+            article: summary.article ? JSON.parse(summary.article) : null,
             createdAt: summary.created_at,
           }
         : null,

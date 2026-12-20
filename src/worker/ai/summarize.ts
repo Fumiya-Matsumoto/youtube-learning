@@ -24,15 +24,32 @@ const QuizSchema = z.object({
   evidence_seconds: z.number().int().nullable(),
 });
 
+const SectionSchema = z.object({
+  start_seconds: z.number().int(),
+  heading: z.string(),
+  body: z.string(),
+  points: z.array(z.string()),
+  callout: z
+    .object({
+      kind: z.enum(["tip", "example", "warning", "quote"]),
+      text: z.string(),
+    })
+    .nullable(),
+  table: z
+    .object({
+      headers: z.array(z.string()),
+      rows: z.array(z.array(z.string())),
+    })
+    .nullable(),
+});
+
 export const SummarySchema = z.object({
+  headline: z.string(),
+  lede: z.string(),
   summary_short: z.array(z.string()),
-  chapters: z.array(
-    z.object({
-      start_seconds: z.number().int(),
-      title: z.string(),
-      points: z.array(z.string()),
-    }),
-  ),
+  sections: z.array(SectionSchema),
+  glossary: z.array(z.object({ term: z.string(), meaning: z.string() })),
+  takeaways: z.array(z.string()),
   concepts: z.array(
     z.object({
       name: z.string(),
@@ -44,11 +61,21 @@ export const SummarySchema = z.object({
 });
 export type SummaryOutput = z.infer<typeof SummarySchema>;
 
-const SYSTEM_PROMPT = `あなたはエンジニアの学習を手伝う編集者です。ランニング中に聞いた技術系 YouTube 動画の文字起こしから、あとで見返すための要約と、定着を確かめるクイズを作ります。
+const SYSTEM_PROMPT = `あなたは技術メディアの編集者です。ランニング中に聞いた技術系 YouTube 動画の文字起こしから、動画を見返さなくても 3 分で中身を思い出せる「要約記事」と、定着を確かめるクイズを作ります。読者は動画を一度聞いたエンジニア本人です。
 
-要約：
-- summary_short：動画の要点を 3 行（各 60 字程度まで）
-- chapters：話の区切りごとに、開始秒（文字起こしの [mm:ss] から計算）、見出し、要点 2〜4 個。必要な所だけ聞き直せるようにする
+記事（本文の合計は 1,200〜1,800 字。日本語で 3 分ほどで読める長さ）：
+- headline：記事の見出し。動画が答える問いや結論が分かる 30 字以内。動画タイトルの言い換えにしない
+- lede：リード文 2〜3 文。何の話で、結論は何か
+- summary_short：要点を 3 行（各 60 字程度まで）。リードと同じ文にしない
+- sections：話の流れに沿った節を 3〜6 個。動画を見ていない人にも通じる文章にする
+  - start_seconds：その話が始まる秒（文字起こしの [mm:ss] から計算）
+  - heading：節の見出し（20 字以内）
+  - body：本文 120〜280 字。理由や仕組みまで書く。いちばん大事な語句を 1〜2 か所だけ **語句** で囲む
+  - points：覚えておきたい要点 0〜3 個（短く）
+  - callout：補足が効く所だけ。tip（コツ）、example（具体例）、warning（落とし穴）、quote（印象的な発言をほぼそのまま）。なければ null
+  - table：比較や手順が表で分かりやすい所だけ。headers と rows（各行は headers と同じ数）。なければ null。記事全体で 1〜2 個まで
+- glossary：記事に出てくる、読み返すときにつまずきそうな用語 0〜5 個。meaning は 1 文
+- takeaways：明日の仕事で使えること・試せることを 1〜3 個。動画で言っていないことは書かない
 - next_to_learn：この動画の前提知識や、次に学ぶとよいことを 0〜5 個（短い名詞句）
 
 概念とクイズ：
@@ -57,7 +84,20 @@ const SYSTEM_PROMPT = `あなたはエンジニアの学習を手伝う編集者
 - 問題は文字起こしに書いてあることだけで答えられるものにする。動画にない知識は問わない
 - explanation は正解の理由を 1〜2 文。evidence_seconds は根拠になる箇所の開始秒（分からなければ null）
 
-文章はすべて日本語で書く（固有名詞や技術用語は元の表記でよい）。`;
+文章はすべて日本語で書く（固有名詞や技術用語は元の表記でよい）。文字起こしにないことは書かない。`;
+
+/** 日本語の記事を 1 分 500 字で読むとして、読む時間（分）を見積もる */
+export function readingMinutes(output: Pick<SummaryOutput, "lede" | "summary_short" | "sections" | "glossary" | "takeaways">): number {
+  const parts: string[] = [output.lede, ...output.summary_short, ...output.takeaways];
+  for (const s of output.sections) {
+    parts.push(s.heading, s.body, ...s.points);
+    if (s.callout) parts.push(s.callout.text);
+    if (s.table) parts.push(...s.table.headers, ...s.table.rows.flat());
+  }
+  for (const g of output.glossary) parts.push(g.term, g.meaning);
+  const chars = parts.join("").replace(/\*\*/g, "").replace(/\s+/g, "").length;
+  return Math.max(1, Math.round(chars / 500));
+}
 
 export interface SummarizeResult {
   videoId: string;
@@ -207,6 +247,13 @@ export async function summarizeVideo(
   }
 }
 
+/** 列の数がそろわない行は捨てる（崩れた表を出さない） */
+function cleanTable(table: SummaryOutput["sections"][number]["table"]) {
+  if (!table || table.headers.length < 2) return null;
+  const rows = table.rows.filter((r) => r.length === table.headers.length);
+  return rows.length ? { headers: table.headers, rows } : null;
+}
+
 async function saveSummary(
   db: D1Database,
   video: { id: string; category_major: string | null; category_minor: string | null },
@@ -218,17 +265,33 @@ async function saveSummary(
   await db.batch([
     db
       .prepare(
-        `INSERT INTO summaries (video_id, short, chapters, next_to_learn, model, input_tokens, output_tokens, created_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+        `INSERT INTO summaries (video_id, short, chapters, next_to_learn, article, model, input_tokens, output_tokens, created_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
          ON CONFLICT (video_id) DO UPDATE SET short = excluded.short, chapters = excluded.chapters,
-           next_to_learn = excluded.next_to_learn, model = excluded.model, input_tokens = excluded.input_tokens,
-           output_tokens = excluded.output_tokens, created_at = excluded.created_at`,
+           next_to_learn = excluded.next_to_learn, article = excluded.article, model = excluded.model,
+           input_tokens = excluded.input_tokens, output_tokens = excluded.output_tokens, created_at = excluded.created_at`,
       )
       .bind(
         video.id,
         JSON.stringify(output.summary_short),
-        JSON.stringify(output.chapters.map((c) => ({ startSeconds: c.start_seconds, title: c.title, points: c.points }))),
+        JSON.stringify(
+          output.sections.map((c) => ({
+            startSeconds: c.start_seconds,
+            title: c.heading,
+            body: c.body,
+            points: c.points,
+            callout: c.callout,
+            table: cleanTable(c.table),
+          })),
+        ),
         JSON.stringify(output.next_to_learn),
+        JSON.stringify({
+          headline: output.headline,
+          lede: output.lede,
+          glossary: output.glossary,
+          takeaways: output.takeaways,
+          readingMinutes: readingMinutes(output),
+        }),
         MODEL_SUMMARY,
         usage.inputTokens,
         usage.outputTokens,

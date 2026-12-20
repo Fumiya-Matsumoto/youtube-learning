@@ -21,8 +21,12 @@ const deps = (names: string[]): SummaryDeps => ({
   transcribe: vi.fn(async () => ({ text: "[00:00] x", model: "g" })),
   summarize: vi.fn(async () => ({
     output: {
+      headline: "見出し",
+      lede: "リード",
       summary_short: ["要点 1", "要点 2", "要点 3"],
-      chapters: [],
+      sections: [],
+      glossary: [],
+      takeaways: [],
       concepts: names.map((name) => ({
         name,
         explanation: "説明",

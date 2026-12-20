@@ -29,6 +29,8 @@ export function masteryDots(avgStabilityDays: number | null, reps: number): numb
 export interface HomeSummaryCard {
   videoId: string;
   title: string | null;
+  headline: string | null;
+  readingMinutes: number | null;
   firstLine: string | null;
   categoryMajor: string | null;
   categoryMinor: string | null;
@@ -49,21 +51,26 @@ export async function homeData(
     reviewStreak(db, nowMs),
     db
       .prepare(
-        `SELECT s.video_id, v.title, s.short, v.category_major, v.category_minor, s.created_at
+        `SELECT s.video_id, v.title, s.short, s.article, v.category_major, v.category_minor, s.created_at
          FROM summaries s JOIN videos v ON v.id = s.video_id ORDER BY s.created_at DESC LIMIT 10`,
       )
-      .all<{ video_id: string; title: string | null; short: string; category_major: string | null; category_minor: string | null; created_at: number }>(),
+      .all<{ video_id: string; title: string | null; short: string; article: string | null; category_major: string | null; category_minor: string | null; created_at: number }>(),
   ]);
   return {
     review: { remaining: review.cards.length, answeredToday: review.answeredToday, goal: DAILY_REVIEW_COUNT, streak },
-    summaries: sums.results.map((r) => ({
+    summaries: sums.results.map((r) => {
+      const article = r.article ? (JSON.parse(r.article) as { headline?: string; readingMinutes?: number }) : null;
+      return {
       videoId: r.video_id,
       title: r.title,
+      headline: article?.headline ?? null,
+      readingMinutes: article?.readingMinutes ?? null,
       firstLine: (JSON.parse(r.short) as string[])[0] ?? null,
       categoryMajor: r.category_major,
       categoryMinor: r.category_minor,
       createdAt: r.created_at,
-    })),
+      };
+    }),
   };
 }
 

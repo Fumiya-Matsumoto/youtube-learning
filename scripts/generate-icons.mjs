@@ -3,8 +3,8 @@
 import { writeFileSync } from "node:fs";
 import { deflateSync } from "node:zlib";
 
-const BG = [0x0f, 0x17, 0x2a];
-const AMBER = [0xf5, 0x9e, 0x0b];
+const BG = [0x0e, 0x0d, 0x0b];
+const AMBER = [0xd6, 0xff, 0x3d]; // ボルト（蛍光イエロー）
 
 function insideRoundRect(x, y, rx, ry, w, h, r) {
   if (x < rx || y < ry || x > rx + w || y > ry + h) return false;

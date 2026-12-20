@@ -1,17 +1,26 @@
-import { Brain, CalendarClock, Compass, Lightbulb, ListTree, Pencil, Play, RefreshCw, Sparkles, X } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
-import { apiGet, apiPost, type VideoDetailData } from "./api";
+import {
+  AlertTriangle, BookOpen, Brain, CalendarClock, ChevronRight, Clock3, Compass, FlaskConical, Footprints, Lightbulb,
+  type LucideIcon, Pencil, Play, Quote, RefreshCw, Sparkles, X,
+} from "lucide-react";
+import { Fragment, type ReactNode, type RefObject, useCallback, useEffect, useRef, useState } from "react";
+import { type ArticleSection, apiGet, apiPost, type CalloutKind, type VideoDetailData } from "./api";
 import { CategoryPicker } from "./CategoryPicker";
 import { formatDay, formatDue, formatDuration } from "./format";
 import { formatTimestamp, thumbUrl, useNav, youtubeUrl } from "./nav";
 import { CategoryBadge, Dots, Section, SourceIcons, tone, VideoRow } from "./ui";
 
+/**
+ * 動画の詳細 ＝ 3 分で読める要約記事。
+ * 見返さなくても中身を思い出せるように、見出し → リード → 3 行 → 節 → 用語 → 明日から → クイズ の順に読む。
+ */
 export function VideoDetail({ id }: { id: string }) {
   const nav = useNav();
   const [data, setData] = useState<VideoDetailData | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
+  const articleRef = useRef<HTMLElement>(null);
+  const progress = useReadingProgress(articleRef, data != null);
 
   const load = useCallback(() => apiGet<VideoDetailData>(`/api/videos/${id}`).then(setData), [id]);
   useEffect(() => {
@@ -34,99 +43,124 @@ export function VideoDetail({ id }: { id: string }) {
 
   if (!data) return <div className="loading" />;
   const v = data.video;
+  const s = data.summary;
+  const article = s?.article ?? null;
   const cards = data.concepts.reduce((n, c) => n + c.cards, 0);
   const related = data.concepts
     .flatMap((c) => c.otherVideos)
     .filter((x, i, arr) => arr.findIndex((y) => y.id === x.id) === i);
 
   return (
-    <div className="detail">
-      <a className={`hero t-${tone(v.category_major)}`} href={youtubeUrl(v.id)} target="_blank" rel="noreferrer" aria-label="YouTube で再生">
+    <article ref={articleRef} className={`article t-${tone(v.category_major)}`}>
+      {s && <div className="read-progress" style={{ transform: `scaleX(${progress})` }} aria-hidden />}
+
+      <a className="hero" href={youtubeUrl(v.id)} target="_blank" rel="noreferrer" aria-label="YouTube で再生">
         <img src={thumbUrl(v.id)} alt="" />
         <span className="hero-play">
-          <Play size={30} fill="currentColor" />
+          <Play size={26} fill="currentColor" />
         </span>
         {v.duration_seconds != null && <span className="dur">{formatDuration(v.duration_seconds)}</span>}
       </a>
 
-      <div className="detail-head">
-        <h1>{v.title ?? v.id}</h1>
-        <div className="meta-line">
+      <header className="a-head">
+        <div className="kicker">
           <button type="button" className="cat-pill" onClick={() => setEditing(true)} aria-label="分類を直す">
-            <CategoryBadge major={v.category_major} minor={v.category_minor} size={14} />
+            <CategoryBadge major={v.category_major} minor={v.category_minor} size={13} />
             <span>{v.category_minor ?? "未分類"}</span>
-            <Pencil size={12} />
+            <Pencil size={11} />
           </button>
+          {article && (
+            <span className="read-time" aria-label={`${article.readingMinutes} 分で読める`}>
+              <Clock3 size={13} strokeWidth={2.4} /> {article.readingMinutes}分
+            </span>
+          )}
           <SourceIcons sources={data.sources} />
           {data.lastSeenAt && <span className="muted small">{formatDay(data.lastSeenAt)}</span>}
         </div>
-        <p className="muted small">{v.channel_title}</p>
-      </div>
+        <h1 className="headline">{article?.headline ?? v.title ?? v.id}</h1>
+        {article && <p className="orig-title">{v.title}</p>}
+        <p className="byline">{v.channel_title}</p>
+        {article?.lede && <p className="lede">{article.lede}</p>}
+      </header>
 
-      {data.summary ? (
+      {s ? (
         <>
-          <section className="summary-box">
-            {data.summary.short.map((s, i) => (
-              <p key={s}>
-                <span className="num">{i + 1}</span>
-                {s}
+          <section className="tldr" aria-label="3 行で">
+            {s.short.map((line, i) => (
+              <p key={line}>
+                <span className="tldr-n">{i + 1}</span>
+                <span>{line}</span>
               </p>
             ))}
           </section>
 
-          {cards > 0 && (
-            <button type="button" className="btn primary wide" onClick={() => nav.push({ kind: "review", videoId: v.id })}>
-              <Brain size={18} /> この動画でクイズ（{cards}）
-            </button>
-          )}
+          {s.chapters.length > 1 && <Toc sections={s.chapters} />}
 
-          {data.concepts.length > 0 && (
-            <Section icon={Lightbulb} title="学べること">
-              <div className="concepts">
-                {data.concepts.map((c) => (
-                  <div key={c.id} className="concept">
-                    <div className="concept-top">
-                      <b>{c.name}</b>
-                      <Dots value={c.dots} />
-                    </div>
-                    {c.explanation && <p className="muted small">{c.explanation}</p>}
-                    {c.nextDue && (
-                      <span className="due">
-                        <CalendarClock size={13} /> {formatDue(c.nextDue)}
-                      </span>
-                    )}
+          <div className="sections">
+            {s.chapters.map((c, i) => (
+              <ArticleSectionView key={`${c.startSeconds}-${c.title}`} n={i + 1} videoId={v.id} section={c} />
+            ))}
+          </div>
+
+          {article && article.glossary.length > 0 && (
+            <Section icon={BookOpen} title="用語">
+              <dl className="glossary">
+                {article.glossary.map((g) => (
+                  <div key={g.term}>
+                    <dt>{g.term}</dt>
+                    <dd>{g.meaning}</dd>
                   </div>
                 ))}
-              </div>
+              </dl>
             </Section>
           )}
 
-          {data.summary.chapters.length > 0 && (
-            <Section icon={ListTree} title="章">
-              <ol className="timeline">
-                {data.summary.chapters.map((c) => (
-                  <li key={`${c.startSeconds}-${c.title}`}>
-                    <a className="pill" href={youtubeUrl(v.id, c.startSeconds)} target="_blank" rel="noreferrer">
-                      <Play size={11} fill="currentColor" /> {formatTimestamp(c.startSeconds)}
-                    </a>
-                    <div>
-                      <b>{c.title}</b>
-                      <ul>
-                        {c.points.map((p) => (
-                          <li key={p}>{p}</li>
-                        ))}
-                      </ul>
-                    </div>
-                  </li>
+          {article && article.takeaways.length > 0 && (
+            <section className="takeaways" aria-label="明日から">
+              <span className="take-icon">
+                <Footprints size={20} strokeWidth={2.4} />
+              </span>
+              <ul>
+                {article.takeaways.map((t) => (
+                  <li key={t}>{t}</li>
                 ))}
-              </ol>
-            </Section>
+              </ul>
+            </section>
           )}
 
-          {data.summary.nextToLearn.length > 0 && (
+          {(cards > 0 || data.concepts.length > 0) && (
+            <section className="recall">
+              <div className="recall-top">
+                <Brain size={22} strokeWidth={2.2} />
+                <b>思い出せる？</b>
+              </div>
+              {data.concepts.length > 0 && (
+                <ul className="concepts">
+                  {data.concepts.map((c) => (
+                    <li key={c.id}>
+                      <span className="c-name">{c.name}</span>
+                      <Dots value={c.dots} />
+                      {c.nextDue && (
+                        <span className="due" title="次の復習">
+                          <CalendarClock size={12} /> {formatDue(c.nextDue)}
+                        </span>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {cards > 0 && (
+                <button type="button" className="btn primary wide" onClick={() => nav.push({ kind: "review", videoId: v.id })}>
+                  クイズ {cards}問 <ChevronRight size={18} />
+                </button>
+              )}
+            </section>
+          )}
+
+          {s.nextToLearn.length > 0 && (
             <div className="tags-row">
               <Sparkles size={16} aria-label="次に学ぶとよいこと" />
-              {data.summary.nextToLearn.map((t) => (
+              {s.nextToLearn.map((t) => (
                 <span key={t} className="tag">
                   {t}
                 </span>
@@ -136,11 +170,11 @@ export function VideoDetail({ id }: { id: string }) {
         </>
       ) : (
         v.category_major === "エンジニア" && (
-          <section className="summary-box empty-sum">
-            <Sparkles size={22} />
-            <p>{v.summary_status === "failed" ? "要約できませんでした" : "まだ要約がありません"}</p>
+          <section className="empty-sum">
+            <Sparkles size={24} />
+            <p>{v.summary_status === "failed" ? "要約できませんでした" : "まだ記事になっていません"}</p>
             <button type="button" className="btn primary" disabled={busy} onClick={summarize}>
-              <RefreshCw size={16} className={busy ? "spin" : ""} /> {busy ? "要約中" : "要約する"}
+              <RefreshCw size={16} className={busy ? "spin" : ""} /> {busy ? "要約中" : "記事にする"}
             </button>
             {message && <p className="muted small">{message}</p>}
           </section>
@@ -187,6 +221,112 @@ export function VideoDetail({ id }: { id: string }) {
           }}
         />
       )}
-    </div>
+    </article>
   );
+}
+
+function Toc({ sections }: { sections: ArticleSection[] }) {
+  return (
+    <nav className="toc" aria-label="目次">
+      {sections.map((c, i) => (
+        <button
+          key={`${c.startSeconds}-${c.title}`}
+          type="button"
+          onClick={() => document.getElementById(`sec-${i + 1}`)?.scrollIntoView({ behavior: "smooth", block: "start" })}
+        >
+          <span className="toc-n">{String(i + 1).padStart(2, "0")}</span>
+          <span className="toc-t">{c.title}</span>
+        </button>
+      ))}
+    </nav>
+  );
+}
+
+const CALLOUT: Record<CalloutKind, { icon: LucideIcon; label: string }> = {
+  tip: { icon: Lightbulb, label: "コツ" },
+  example: { icon: FlaskConical, label: "具体例" },
+  warning: { icon: AlertTriangle, label: "落とし穴" },
+  quote: { icon: Quote, label: "発言" },
+};
+
+function ArticleSectionView({ n, videoId, section }: { n: number; videoId: string; section: ArticleSection }) {
+  const callout = section.callout ? CALLOUT[section.callout.kind] : null;
+  return (
+    <section className="a-sec" id={`sec-${n}`}>
+      <div className="a-sec-top">
+        <span className="a-sec-n">{String(n).padStart(2, "0")}</span>
+        <a className="pill" href={youtubeUrl(videoId, section.startSeconds)} target="_blank" rel="noreferrer" aria-label="この所から再生">
+          <Play size={10} fill="currentColor" /> {formatTimestamp(section.startSeconds)}
+        </a>
+      </div>
+      <h2>{section.title}</h2>
+      {section.body && <p className="a-body">{marked(section.body)}</p>}
+      {section.points.length > 0 && (
+        <ul className="a-points">
+          {section.points.map((p) => (
+            <li key={p}>{marked(p)}</li>
+          ))}
+        </ul>
+      )}
+      {section.table && (
+        <div className="a-table">
+          <table>
+            <thead>
+              <tr>
+                {section.table.headers.map((h) => (
+                  <th key={h}>{h}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {section.table.rows.map((r) => (
+                <tr key={r.join("|")}>
+                  {r.map((cell, i) => (
+                    <td key={i}>{cell}</td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {section.callout && callout && (
+        <aside className={`callout c-${section.callout.kind}`} aria-label={callout.label}>
+          <callout.icon size={18} strokeWidth={2.3} />
+          <p>{section.callout.kind === "quote" ? `「${section.callout.text}」` : marked(section.callout.text)}</p>
+        </aside>
+      )}
+    </section>
+  );
+}
+
+/** **語句** をマーカーで強調する。それ以外の記法は使わない */
+export function marked(text: string): ReactNode {
+  const parts = text.split(/\*\*(.+?)\*\*/g);
+  return parts.map((p, i) =>
+    i % 2 === 1 ? <mark key={i}>{p}</mark> : <Fragment key={i}>{p}</Fragment>,
+  );
+}
+
+/** 記事をどこまで読んだか（0〜1）。画面上部の細い線で見せる */
+function useReadingProgress(ref: RefObject<HTMLElement | null>, ready: boolean): number {
+  const [p, setP] = useState(0);
+  useEffect(() => {
+    if (!ready) return;
+    const onScroll = () => {
+      const el = ref.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      const total = rect.height - window.innerHeight;
+      setP(total <= 0 ? 1 : Math.min(1, Math.max(0, -rect.top / total)));
+    };
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll);
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
+    };
+  }, [ref, ready]);
+  return p;
 }

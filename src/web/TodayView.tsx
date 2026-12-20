@@ -1,4 +1,4 @@
-import { Check, Flame, Headphones, Sparkles } from "lucide-react";
+import { Check, Clock3, Flame, Headphones, Newspaper } from "lucide-react";
 import { useEffect, useState } from "react";
 import { apiGet, type HomeData, type VideoItem } from "./api";
 import { dayKey, formatDay } from "./format";
@@ -52,8 +52,8 @@ export function TodayView() {
         </div>
       </section>
 
-      <Section icon={Sparkles} title="届いた要約">
-        {home && home.summaries.length === 0 && <Empty icon={Sparkles}>エンジニア系の動画を高評価・ラン用に入れると、ここに要約が届きます</Empty>}
+      <Section icon={Newspaper} title="届いた記事">
+        {home && home.summaries.length === 0 && <Empty icon={Newspaper}>エンジニア系の動画を高評価・ラン用に入れると、3 分で読める記事が届きます</Empty>}
         <div className="cards-x">
           {home?.summaries.map((s) => (
             <button type="button" key={s.videoId} className="sum-card" onClick={() => nav.push({ kind: "video", id: s.videoId })}>
@@ -61,8 +61,13 @@ export function TodayView() {
               <span className="sum-cat">
                 <CategoryBadge major={s.categoryMajor} minor={s.categoryMinor} size={12} />
                 <span className="muted small">{formatDay(s.createdAt)}</span>
+                {s.readingMinutes != null && (
+                  <span className="read-time" aria-label={`${s.readingMinutes} 分で読める`}>
+                    <Clock3 size={12} strokeWidth={2.4} /> {s.readingMinutes}分
+                  </span>
+                )}
               </span>
-              <span className="sum-line">{s.firstLine ?? s.title}</span>
+              <span className="sum-line">{s.headline ?? s.firstLine ?? s.title}</span>
             </button>
           ))}
         </div>

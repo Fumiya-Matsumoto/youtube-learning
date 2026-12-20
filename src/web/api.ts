@@ -30,6 +30,8 @@ export interface HomeData {
   summaries: {
     videoId: string;
     title: string | null;
+    headline: string | null;
+    readingMinutes: number | null;
     firstLine: string | null;
     categoryMajor: string | null;
     categoryMinor: string | null;
@@ -85,6 +87,17 @@ export interface QuizCard {
   videoTitle: string | null;
 }
 
+export type CalloutKind = "tip" | "example" | "warning" | "quote";
+
+export interface ArticleSection {
+  startSeconds: number;
+  title: string;
+  points: string[];
+  body?: string;
+  callout?: { kind: CalloutKind; text: string } | null;
+  table?: { headers: string[]; rows: string[][] } | null;
+}
+
 export interface VideoDetailData {
   video: {
     id: string;
@@ -99,8 +112,16 @@ export interface VideoDetailData {
   };
   summary: {
     short: string[];
-    chapters: { startSeconds: number; title: string; points: string[] }[];
+    chapters: ArticleSection[];
     nextToLearn: string[];
+    /** 記事の形になる前の要約では null */
+    article: {
+      headline: string;
+      lede: string;
+      glossary: { term: string; meaning: string }[];
+      takeaways: string[];
+      readingMinutes: number;
+    } | null;
   } | null;
   concepts: {
     id: number;

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { extractText, transcribeWithGemini } from "../src/worker/ai/gemini";
 import {
   conceptKey,
+  readingMinutes,
   startOfMonthJst,
   summarizePending,
   summarizeVideo,
@@ -32,8 +33,21 @@ async function addVideo(id: string, opts: { major?: string; source?: "like" | "t
 
 function fakeSummary(concepts: string[]): SummaryOutput {
   return {
+    headline: "負荷に合わせて台数を変える",
+    lede: "HPA の仕組みと落とし穴の話。",
     summary_short: ["一行目", "二行目", "三行目"],
-    chapters: [{ start_seconds: 0, title: "はじめに", points: ["要点"] }],
+    sections: [
+      {
+        start_seconds: 0,
+        heading: "はじめに",
+        body: "**HPA** は CPU を見て Pod を増やす。".repeat(20),
+        points: ["要点"],
+        callout: { kind: "warning", text: "下限を 1 にしない" },
+        table: { headers: ["項目", "値"], rows: [["min", "2"], ["壊れた行"]] },
+      },
+    ],
+    glossary: [{ term: "HPA", meaning: "Pod の数を自動で増減する仕組み" }],
+    takeaways: ["下限を 2 にする"],
     concepts: concepts.map((name) => ({
       name,
       explanation: `${name} の説明`,
@@ -136,6 +150,40 @@ describe("summarizeWithClaude", () => {
 });
 
 describe("summarizeVideo", () => {
+  it("stores the summary as a 3-minute article and serves it on the detail page", async () => {
+    await addVideo("ccccccccccc", { major: "エンジニア" });
+    await summarizeVideo(env, "ccccccccccc", deps(), NOON_JST);
+    const cookie = await sessionCookie();
+    const res = await workerFetch("/api/videos/ccccccccccc", { headers: { cookie } });
+    const body = (await res.json()) as {
+      summary: {
+        article: { headline: string; lede: string; readingMinutes: number; glossary: unknown[]; takeaways: string[] };
+        chapters: { title: string; body: string; callout: { kind: string } | null; table: { rows: string[][] } | null }[];
+      };
+    };
+    expect(body.summary.article.headline).toBe("負荷に合わせて台数を変える");
+    expect(body.summary.article.readingMinutes).toBeGreaterThanOrEqual(1);
+    expect(body.summary.article.takeaways).toEqual(["下限を 2 にする"]);
+    const section = body.summary.chapters[0]!;
+    expect(section.title).toBe("はじめに");
+    expect(section.body).toContain("**HPA**");
+    expect(section.callout?.kind).toBe("warning");
+    // 列の数が合わない行は落とす
+    expect(section.table?.rows).toEqual([["min", "2"]]);
+
+    const home = (await (await workerFetch("/api/home", { headers: { cookie } })).json()) as {
+      summaries: { headline: string | null; readingMinutes: number | null }[];
+    };
+    expect(home.summaries[0]).toMatchObject({ headline: "負荷に合わせて台数を変える" });
+  });
+
+  it("estimates reading time at about 500 characters a minute", () => {
+    const base = { lede: "", summary_short: [], glossary: [], takeaways: [] };
+    expect(readingMinutes({ ...base, sections: [] })).toBe(1);
+    const body = "あ".repeat(1500);
+    expect(readingMinutes({ ...base, sections: [{ start_seconds: 0, heading: "", body, points: [], callout: null, table: null }] })).toBe(3);
+  });
+
   it("saves the transcript, summary, concepts and quiz cards due tomorrow morning", async () => {
     await addVideo("aaaaaaaaaaa", { major: "エンジニア" });
     const d = deps(["Kubernetes の HPA", "Pod の requests"]);
