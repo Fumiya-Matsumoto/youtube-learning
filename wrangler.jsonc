@@ -20,6 +20,12 @@
       "database_id": "00000000-0000-0000-0000-000000000000",
       "migrations_dir": "migrations"
     }
-  ]
+  ],
+  // 4 時間ごとに高評価と「ラン用」リストを同期する（UTC 指定。日本時間では 1, 5, 9, 13, 17, 21 時）
+  "triggers": { "crons": ["0 */4 * * *"] },
+  "vars": {
+    // 同期する自作プレイリストの名前
+    "RUN_PLAYLIST_TITLE": "ラン用"
+  }
   // 秘密の値（GOOGLE_CLIENT_SECRET など）はここに書かず、`wrangler secret put` で登録する
 }

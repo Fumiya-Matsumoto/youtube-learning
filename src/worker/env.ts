@@ -11,6 +11,10 @@ export interface Env {
   SESSION_SECRET: string;
   /** Google のトークンを D1 に暗号化して保存するための鍵（base64、32 バイト） */
   TOKEN_ENCRYPTION_KEY: string;
+  /** iPhone のショートカットから記録するときの合言葉（Bearer トークン） */
+  CAPTURE_TOKEN?: string;
+  /** 同期する自作プレイリストの名前（既定は「ラン用」） */
+  RUN_PLAYLIST_TITLE?: string;
 }
 
 export type AppEnv = {

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { apiGet, apiPost, type Me, UnauthorizedError } from "./api";
+import { Home } from "./Home";
 
 type State =
   | { kind: "loading" }
@@ -51,20 +52,5 @@ export function App() {
         {state.kind === "signedIn" && <Home me={state.me} />}
       </main>
     </div>
-  );
-}
-
-function Home({ me }: { me: Me }) {
-  return (
-    <>
-      <section className="card">
-        <p className="muted">ログイン中: {me.email}</p>
-        <p>{me.google.connected ? "YouTube と連携済みです。" : "YouTube と未連携です。もう一度ログインしてください。"}</p>
-      </section>
-      <section className="card">
-        <h2>これから</h2>
-        <p className="muted">高評価と「ラン用」リストの同期、カテゴリ別の一覧はこのあと追加されます。</p>
-      </section>
-    </>
   );
 }

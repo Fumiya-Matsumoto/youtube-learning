@@ -6,3 +6,5 @@ ALLOWED_EMAIL=you@example.com
 # `openssl rand -base64 32` で作った値
 SESSION_SECRET=
 TOKEN_ENCRYPTION_KEY=
+# iPhone のショートカットから記録するときの合言葉（`openssl rand -hex 32`）
+CAPTURE_TOKEN=

@@ -15,6 +15,7 @@ export default defineConfig({
           SESSION_SECRET: "test-session-secret-test-session-secret",
           // 32 バイトの 0 を base64 にしたもの（テスト専用）
           TOKEN_ENCRYPTION_KEY: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+          CAPTURE_TOKEN: "test-capture-token",
         },
       },
     })),

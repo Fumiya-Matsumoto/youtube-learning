@@ -10,8 +10,8 @@
 
 | # | 内容 | 状態 |
 |---|------|------|
-| 1 | 土台：Workers・D1・PWA の骨組み・Google ログイン | このPR |
-| 2 | 高評価と「ラン用」リストの同期、iPhone ショートカットからの記録 | これから |
+| 1 | 土台：Workers・D1・PWA の骨組み・Google ログイン | 実装済み |
+| 2 | 高評価と「ラン用」リストの同期、iPhone ショートカットからの記録 | 実装済み |
 | 3 | Haiku でカテゴリ分け、カテゴリ別・日付順の一覧 | これから |
 | 4 | Takeout の視聴履歴の取り込み（まず手動アップロード、のちにドライブ経由） | これから |
 | 5 | エンジニア系を Gemini で文字起こしし、Claude で要約 | これから |
@@ -23,6 +23,9 @@
 ```
 src/worker/      API（Cloudflare Worker, Hono）
   auth/          Google ログインとセッション
+  youtube/       YouTube Data API の呼び出しと URL の読み取り
+  sync/          定期同期（高評価・「ラン用」リスト）
+  videos/        動画と「触れた記録」の保存、共有メニューからの記録
   lib/           暗号化などの小物
 src/web/         画面（React の PWA）
 public/          manifest・Service Worker・アイコン
@@ -32,7 +35,7 @@ test/            テスト（Workers のランタイム上で動く）
 
 ## ご自身でやっていただく準備
 
-アカウント作成、鍵の発行、Cloudflare へのデプロイはご自身の操作になります。今の段階（ステップ1）で必要なのは 1〜3 です。4 と 5 は該当するステップの前で大丈夫です。
+アカウント作成、鍵の発行、Cloudflare へのデプロイはご自身の操作になります。今の段階（ステップ1・2）で必要なのは 1〜4 です。5 と 6 は該当するステップの前で大丈夫です。
 
 ### 1. Google Cloud（ログインと YouTube の読み取り）
 
@@ -82,13 +85,38 @@ npm run deploy
 
 Safari でデプロイした URL を開き、「Google でログイン」→ 共有ボタン →「ホーム画面に追加」。以後はアプリのように全画面で開けます。
 
-### 4. Anthropic Console（ステップ3から）
+### 4. 「ラン用」リストと iPhone のショートカット
+
+**YouTube 側：** YouTube アプリで「ラン用」という名前の再生リストを作ります（非公開で大丈夫）。「後で見る」の代わりにここへ保存すると、4 時間ごとに取り込まれます。名前を変えたいときは `wrangler.jsonc` の `RUN_PLAYLIST_TITLE` を書き換えます。高評価した動画も同じタイミングで取り込まれます。画面の「今すぐ同期」でもすぐ取り込めます。
+
+**合言葉を作る：** ショートカットから記録するときの合言葉を作り、Cloudflare に登録します。表示された値はショートカットの設定で使うので控えておきます。
+
+```sh
+openssl rand -hex 32                     # 表示された値を控える
+npx wrangler secret put CAPTURE_TOKEN    # 控えた値を貼る
+```
+
+**ショートカットを作る（iPhone の「ショートカット」アプリ）：**
+
+1. 右上の「＋」で新しいショートカットを作り、名前を「YT学習に記録」にする
+2. 下の「ⓘ」から「共有シートに表示」をオンにし、受け取る種類を「URL」と「テキスト」だけにする
+3. アクション「URL の内容を取得」を追加して、次のように設定する
+   - URL：`https://youtube-learning.<サブドメイン>.workers.dev/api/capture`
+   - 方法：`POST`
+   - ヘッダ：キー `Authorization`、値 `Bearer 控えた合言葉`
+   - 本文を要求：`JSON`、キー `url`、値に「ショートカットの入力」を選ぶ
+4. アクション「辞書の値を取得」を追加し、キーを `message`、辞書を前の「URL の内容」にする
+5. アクション「通知を表示」を追加し、本文に「辞書の値」を入れる
+
+YouTube アプリで動画の「共有」→「YT学習に記録」を押すと、「『動画タイトル』を記録しました」と通知が出ます。同じ動画を 10 分以内に 2 回送っても 1 回分として扱います。
+
+### 5. Anthropic Console（ステップ3から）
 
 1. [Claude Console](https://console.anthropic.com/) でアカウントを作り、前払いのクレジットを入れる（claude.ai の契約とは別）
 2. 「Limits」でワークスペースの月の支出上限を **$10** にする
 3. API キーを作り、`npx wrangler secret put ANTHROPIC_API_KEY` で登録する
 
-### 5. Gemini（ステップ5から）
+### 6. Gemini（ステップ5から）
 
 [Google AI Studio](https://aistudio.google.com/) で API キーを作り、`npx wrangler secret put GEMINI_API_KEY` で登録する。
 
@@ -101,6 +129,18 @@ npm run dev                      # http://localhost:8787 を開く
 ```
 
 `npm run dev` は画面のビルド（変更を監視）と `wrangler dev` を同時に動かします。
+
+## API の一覧
+
+| メソッド | パス | 認証 | 内容 |
+|----------|------|------|------|
+| GET | `/auth/login` | なし | Google ログインを始める |
+| POST | `/auth/logout` | セッション | ログアウト |
+| GET | `/api/me` | セッション | ログイン中のアカウント |
+| GET | `/api/videos` | セッション | 最後に触れた日時の新しい順の動画（`limit`・`before`・`major`・`minor`） |
+| POST | `/api/videos/capture` | セッション | URL を貼って記録（`{"url": "..."}`） |
+| GET / POST | `/api/sync` | セッション | 最後の同期結果を見る／今すぐ同期する |
+| POST | `/api/capture` | `Bearer CAPTURE_TOKEN` | ショートカットから記録（JSON の `url`・フォーム・プレーンテキストのどれでも可） |
 
 ## テストと型チェック
 
@@ -117,7 +157,8 @@ npm run typecheck
 | `ALLOWED_EMAIL` | ログインを許可するアカウント | 自分の Gmail アドレス |
 | `SESSION_SECRET` | セッションの保護 | `openssl rand -base64 32` |
 | `TOKEN_ENCRYPTION_KEY` | Google のトークンを D1 に暗号化して保存 | `openssl rand -base64 32` |
-| `ANTHROPIC_API_KEY` | 分類・要約・クイズ（ステップ3〜） | 準備 4 |
-| `GEMINI_API_KEY` | 文字起こし（ステップ5〜） | 準備 5 |
+| `CAPTURE_TOKEN` | iPhone のショートカットからの記録 | `openssl rand -hex 32`（準備 4） |
+| `ANTHROPIC_API_KEY` | 分類・要約・クイズ（ステップ3〜） | 準備 5 |
+| `GEMINI_API_KEY` | 文字起こし（ステップ5〜） | 準備 6 |
 
 どれも `wrangler secret put` で登録し、リポジトリには書きません。手元用の `.dev.vars` も Git に入らない設定です。

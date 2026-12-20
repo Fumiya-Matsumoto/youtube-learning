@@ -1,0 +1,175 @@
+import { type FormEvent, useCallback, useEffect, useState } from "react";
+import { ApiError, apiGet, apiPost, type Me, type SyncResult, type VideoItem } from "./api";
+import { dayKey, formatDateTime, formatDay, formatDuration, SOURCE_LABEL } from "./format";
+
+const PAGE = 30;
+
+export function Home({ me }: { me: Me }) {
+  const [videos, setVideos] = useState<VideoItem[]>([]);
+  const [hasMore, setHasMore] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [sync, setSync] = useState<SyncResult | null>(null);
+  const [syncing, setSyncing] = useState(false);
+
+  const load = useCallback(async (before?: number) => {
+    setLoading(true);
+    try {
+      const q = new URLSearchParams({ limit: String(PAGE) });
+      if (before) q.set("before", String(before));
+      const res = await apiGet<{ videos: VideoItem[] }>(`/api/videos?${q}`);
+      setVideos((prev) => (before ? [...prev, ...res.videos] : res.videos));
+      setHasMore(res.videos.length === PAGE);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+    apiGet<{ youtube: SyncResult | null }>("/api/sync").then((r) => setSync(r.youtube));
+  }, [load]);
+
+  async function runSync() {
+    setSyncing(true);
+    try {
+      const r = await apiPost<{ youtube: SyncResult }>("/api/sync");
+      setSync(r.youtube);
+      await load();
+    } finally {
+      setSyncing(false);
+    }
+  }
+
+  return (
+    <>
+      {!me.google.connected && (
+        <section className="card">
+          <p className="error">YouTube と連携できていません。一度ログアウトして、もう一度ログインしてください。</p>
+        </section>
+      )}
+
+      <section className="card">
+        <div className="row">
+          <h2>同期</h2>
+          <button type="button" className="button small" onClick={runSync} disabled={syncing}>
+            {syncing ? "同期中…" : "今すぐ同期"}
+          </button>
+        </div>
+        <SyncStatus sync={sync} />
+      </section>
+
+      <CaptureForm onCaptured={() => load()} />
+
+      <section className="card">
+        <h2>最近の動画</h2>
+        {videos.length === 0 && !loading && <p className="muted">まだ動画がありません。「今すぐ同期」を押してください。</p>}
+        <VideoList videos={videos} />
+        {hasMore && (
+          <button
+            type="button"
+            className="button secondary"
+            disabled={loading}
+            onClick={() => load(videos[videos.length - 1]?.lastSeenAt)}
+          >
+            もっと見る
+          </button>
+        )}
+        {loading && <p className="muted">読み込み中…</p>}
+      </section>
+    </>
+  );
+}
+
+function SyncStatus({ sync }: { sync: SyncResult | null }) {
+  if (!sync) return <p className="muted">まだ同期していません。4 時間ごとに自動で同期します。</p>;
+  return (
+    <>
+      <p className="muted">
+        最終同期 {formatDateTime(sync.at)}：高評価 +{sync.likesAdded}、ラン用 +{sync.runPlaylistAdded}
+      </p>
+      {!sync.runPlaylistFound && !sync.error && (
+        <p className="muted">YouTube に「ラン用」という名前の再生リストが見つかりませんでした。</p>
+      )}
+      {sync.error && <p className="error">同期に失敗しました：{sync.error}</p>}
+    </>
+  );
+}
+
+function CaptureForm({ onCaptured }: { onCaptured: () => void }) {
+  const [url, setUrl] = useState("");
+  const [message, setMessage] = useState<{ text: string; error?: boolean } | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    if (!url.trim()) return;
+    setBusy(true);
+    try {
+      const r = await apiPost<{ title: string | null; duplicate: boolean }>("/api/videos/capture", { url });
+      const name = r.title ? `「${r.title}」` : "動画";
+      setMessage({ text: r.duplicate ? `${name}はさっき記録済みです` : `${name}を記録しました` });
+      setUrl("");
+      onCaptured();
+    } catch (err) {
+      const text =
+        err instanceof ApiError && err.status === 400 ? "YouTube の動画の URL ではないようです" : "記録できませんでした";
+      setMessage({ text, error: true });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="card">
+      <h2>聞いた動画を記録</h2>
+      <form className="capture" onSubmit={submit}>
+        <input
+          type="url"
+          inputMode="url"
+          placeholder="https://youtu.be/..."
+          value={url}
+          onChange={(e) => setUrl(e.target.value)}
+        />
+        <button type="submit" className="button small" disabled={busy}>
+          記録
+        </button>
+      </form>
+      {message && <p className={message.error ? "error" : "muted"}>{message.text}</p>}
+    </section>
+  );
+}
+
+export function VideoList({ videos }: { videos: VideoItem[] }) {
+  let lastDay = "";
+  return (
+    <ul className="videos">
+      {videos.map((v) => {
+        const key = dayKey(v.lastSeenAt);
+        const header = key !== lastDay ? formatDay(v.lastSeenAt) : null;
+        lastDay = key;
+        return (
+          <li key={v.id}>
+            {header && <div className="day">{header}</div>}
+            <a className="video" href={`https://www.youtube.com/watch?v=${v.id}`} target="_blank" rel="noreferrer">
+              <img src={`https://i.ytimg.com/vi/${v.id}/mqdefault.jpg`} alt="" loading="lazy" />
+              <div className="meta">
+                <div className="title">{v.title ?? v.id}</div>
+                <div className="sub">
+                  {[v.channelTitle, formatDuration(v.durationSeconds)].filter(Boolean).join(" · ")}
+                </div>
+                <div className="tags">
+                  {v.sources.map((s) => (
+                    <span key={s} className={`tag tag-${s}`}>
+                      {SOURCE_LABEL[s]}
+                    </span>
+                  ))}
+                  {v.categoryMinor && <span className="tag">{v.categoryMinor}</span>}
+                </div>
+              </div>
+            </a>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
