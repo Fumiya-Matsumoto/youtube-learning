@@ -9,6 +9,9 @@ import { getSyncState, listRecentVideos } from "./videos/repo";
 import { SYNC_STATE_KEY, type SyncResult } from "./sync/youtube";
 import { classifyPending, setCategoryManually } from "./ai/classify";
 import { runScheduledJobs } from "./jobs";
+import { summarizePending, summarizeVideo } from "./ai/summarize";
+import { answerCard, gradeAnswer, masteryByCategory, todaysReview } from "./review/review";
+import { dismissNextVideo, listNextVideos } from "./videos/next";
 import { importTakeoutChunk, TAKEOUT_STATE_KEY, TakeoutValidationError, type TakeoutImportState } from "./videos/takeout";
 
 export function createApp() {
@@ -141,6 +144,105 @@ export function createApp() {
       if (err instanceof TakeoutValidationError) return c.json({ error: "invalid_entries", detail: err.message }, 400);
       throw err;
     }
+  });
+
+  api.get("/videos/:id", async (c) => {
+    const id = c.req.param("id");
+    const video = await c.env.DB.prepare(
+      `SELECT id, title, channel_title, description, duration_seconds, category_major, category_minor,
+              summary_status, summary_error, ai_tags FROM videos WHERE id = ?1`,
+    )
+      .bind(id)
+      .first<Record<string, unknown>>();
+    if (!video) return c.json({ error: "not_found" }, 404);
+    const [summary, concepts, events, next] = await Promise.all([
+      c.env.DB.prepare("SELECT short, chapters, next_to_learn, created_at FROM summaries WHERE video_id = ?1")
+        .bind(id)
+        .first<{ short: string; chapters: string; next_to_learn: string; created_at: number }>(),
+      c.env.DB.prepare(
+        `SELECT c.id, c.name, cv.explanation, (SELECT COUNT(*) FROM quiz_cards q WHERE q.concept_id = c.id) AS cards
+         FROM concept_videos cv JOIN concepts c ON c.id = cv.concept_id WHERE cv.video_id = ?1 ORDER BY c.id`,
+      )
+        .bind(id)
+        .all(),
+      c.env.DB.prepare("SELECT source, occurred_at FROM video_events WHERE video_id = ?1 ORDER BY occurred_at DESC LIMIT 20")
+        .bind(id)
+        .all(),
+      c.env.DB.prepare(
+        `SELECT video_id, title, channel_title, duration_seconds FROM next_videos
+         WHERE source_video_id = ?1 AND dismissed = 0 ORDER BY position`,
+      )
+        .bind(id)
+        .all(),
+    ]);
+    return c.json({
+      video: { ...video, ai_tags: video.ai_tags ? JSON.parse(String(video.ai_tags)) : [] },
+      summary: summary
+        ? {
+            short: JSON.parse(summary.short),
+            chapters: JSON.parse(summary.chapters),
+            nextToLearn: JSON.parse(summary.next_to_learn),
+            createdAt: summary.created_at,
+          }
+        : null,
+      concepts: concepts.results,
+      events: events.results,
+      nextVideos: next.results,
+    });
+  });
+
+  api.post("/videos/:id/summarize", async (c) => {
+    if (!c.env.ANTHROPIC_API_KEY || !c.env.GEMINI_API_KEY) {
+      return c.json({ ok: false, error: "ANTHROPIC_API_KEY or GEMINI_API_KEY is not set" }, 503);
+    }
+    const r = await summarizeVideo(c.env, c.req.param("id"));
+    if (!r.ok && r.error === "not_found") return c.json(r, 404);
+    return c.json(r, r.ok ? 200 : 502);
+  });
+
+  api.post("/summarize", async (c) => c.json(await summarizePending(c.env)));
+
+  api.get("/review/today", async (c) => c.json(await todaysReview(c.env.DB)));
+
+  api.post("/review/:cardId/answer", async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as {
+      rating?: unknown;
+      answerText?: unknown;
+      grade?: unknown;
+      gradeComment?: unknown;
+    };
+    const rating = Number(body.rating);
+    if (![1, 2, 3, 4].includes(rating)) return c.json({ error: "invalid_rating" }, 400);
+    const r = await answerCard(c.env.DB, Number(c.req.param("cardId")), rating, {
+      answerText: typeof body.answerText === "string" ? body.answerText.slice(0, 2000) : undefined,
+      grade: typeof body.grade === "string" ? body.grade.slice(0, 10) : undefined,
+      gradeComment: typeof body.gradeComment === "string" ? body.gradeComment.slice(0, 500) : undefined,
+    });
+    if (!r) return c.json({ error: "not_found" }, 404);
+    return c.json({ ok: true, due: r.due });
+  });
+
+  api.post("/review/:cardId/grade", async (c) => {
+    if (!c.env.ANTHROPIC_API_KEY) return c.json({ error: "ANTHROPIC_API_KEY is not set" }, 503);
+    const body = (await c.req.json().catch(() => ({}))) as { answer?: unknown };
+    const answer = typeof body.answer === "string" ? body.answer.trim() : "";
+    if (!answer) return c.json({ error: "empty_answer" }, 400);
+    const card = await c.env.DB.prepare("SELECT question, answer, explanation FROM quiz_cards WHERE id = ?1")
+      .bind(Number(c.req.param("cardId")))
+      .first<{ question: string; answer: string; explanation: string }>();
+    if (!card) return c.json({ error: "not_found" }, 404);
+    return c.json(await gradeAnswer(c.env, card, answer));
+  });
+
+  api.get("/mastery", async (c) => c.json({ categories: await masteryByCategory(c.env.DB) }));
+
+  api.get("/next", async (c) => {
+    return c.json({ videos: await listNextVideos(c.env.DB, clampInt(c.req.query("limit"), 1, 50, 20)) });
+  });
+
+  api.post("/next/:videoId/dismiss", async (c) => {
+    await dismissNextVideo(c.env.DB, c.req.param("videoId"));
+    return c.json({ ok: true });
   });
 
   api.post("/classify", async (c) => {

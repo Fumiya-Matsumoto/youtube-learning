@@ -17,6 +17,12 @@ export interface Env {
   RUN_PLAYLIST_TITLE?: string;
   /** Claude API のキー（分類・要約・クイズ） */
   ANTHROPIC_API_KEY?: string;
+  /** Gemini API のキー（エンジニア系の動画の文字起こし） */
+  GEMINI_API_KEY?: string;
+  /** 文字起こしに使う Gemini のモデル名 */
+  GEMINI_MODEL?: string;
+  /** 1 か月に自動で要約する本数の上限（費用の上限を守るため） */
+  SUMMARY_MONTHLY_LIMIT?: string;
 }
 
 export type AppEnv = {

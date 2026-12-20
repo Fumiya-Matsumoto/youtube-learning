@@ -1,6 +1,8 @@
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { ApiError, apiGet, apiPost, type Me, type SyncResult, type VideoItem } from "./api";
 import { CategoryPicker } from "./CategoryPicker";
+import { useNav } from "./nav";
+import { NextList } from "./VideoDetail";
 import { dayKey, formatDateTime, formatDay, formatDuration, SOURCE_LABEL } from "./format";
 
 const PAGE = 30;
@@ -49,6 +51,8 @@ export function Home({ me }: { me: Me }) {
         </section>
       )}
 
+      <ReviewSummary />
+
       <section className="card">
         <div className="row">
           <h2>同期</h2>
@@ -60,6 +64,8 @@ export function Home({ me }: { me: Me }) {
       </section>
 
       <CaptureForm onCaptured={() => load()} />
+
+      <NextVideos />
 
       <section className="card">
         <h2>最近の動画</h2>
@@ -140,7 +146,62 @@ function CaptureForm({ onCaptured }: { onCaptured: () => void }) {
   );
 }
 
+function ReviewSummary() {
+  const nav = useNav();
+  const [state, setState] = useState<{ count: number; answered: number } | null>(null);
+  useEffect(() => {
+    apiGet<{ cards: unknown[]; answeredToday: number }>("/api/review/today").then((r) =>
+      setState({ count: r.cards.length, answered: r.answeredToday }),
+    );
+  }, []);
+  if (!state || (state.count === 0 && state.answered === 0)) return null;
+  return (
+    <section className="card review-summary">
+      <div className="row">
+        <div>
+          <h2>今日の復習</h2>
+          <p className="muted">{state.count > 0 ? `${state.count} 問あります` : "今日の分は終わりました"}</p>
+        </div>
+        {state.count > 0 && (
+          <button type="button" className="button small" onClick={nav.openReview}>
+            始める
+          </button>
+        )}
+      </div>
+    </section>
+  );
+}
+
+interface NextItem {
+  videoId: string;
+  title: string | null;
+  channelTitle: string | null;
+  durationSeconds: number | null;
+  sourceTitle: string | null;
+}
+
+function NextVideos() {
+  const [items, setItems] = useState<NextItem[]>([]);
+  useEffect(() => {
+    apiGet<{ videos: NextItem[] }>("/api/next?limit=5").then((r) => setItems(r.videos));
+  }, []);
+  if (items.length === 0) return null;
+  return (
+    <section className="card">
+      <h2>次に見る動画（概要欄から）</h2>
+      <NextList
+        items={items}
+        onDismiss={async (id) => {
+          await apiPost(`/api/next/${id}/dismiss`);
+          setItems((prev) => prev.filter((x) => x.videoId !== id));
+        }}
+      />
+    </section>
+  );
+}
+
 export function VideoList({ videos, onChanged }: { videos: VideoItem[]; onChanged?: () => void }) {
+  const nav = useNav();
   const [editing, setEditing] = useState<VideoItem | null>(null);
   let lastDay = "";
   return (
@@ -158,9 +219,9 @@ export function VideoList({ videos, onChanged }: { videos: VideoItem[]; onChange
                   <img src={`https://i.ytimg.com/vi/${v.id}/mqdefault.jpg`} alt="" loading="lazy" />
                 </a>
                 <div className="meta">
-                  <a className="title" href={`https://www.youtube.com/watch?v=${v.id}`} target="_blank" rel="noreferrer">
+                  <button type="button" className="title plain" onClick={() => nav.openVideo(v.id)}>
                     {v.title ?? v.id}
-                  </a>
+                  </button>
                   <div className="sub">
                     {[v.channelTitle, formatDuration(v.durationSeconds)].filter(Boolean).join(" · ")}
                   </div>

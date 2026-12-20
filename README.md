@@ -14,9 +14,9 @@
 | 2 | 高評価と「ラン用」リストの同期、iPhone ショートカットからの記録 | 実装済み |
 | 3 | Haiku でカテゴリ分け、カテゴリ別・日付順の一覧 | 実装済み |
 | 4 | Takeout の視聴履歴の取り込み（まず手動アップロード、のちにドライブ経由） | 手動アップロードは実装済み。ドライブ経由はこれから |
-| 5 | エンジニア系を Gemini で文字起こしし、Claude で要約 | これから |
-| 6 | 要約からクイズを作り、毎日の間隔反復 | これから |
-| 7 | 概要欄に載っている「次の動画」を拾って一覧に出す | これから |
+| 5 | エンジニア系を Gemini で文字起こしし、Claude で要約 | 実装済み |
+| 6 | 要約からクイズを作り、毎日の間隔反復 | 実装済み |
+| 7 | 概要欄に載っている「次の動画」を拾って一覧に出す | 実装済み |
 
 ## フォルダ構成
 
@@ -25,7 +25,8 @@ src/worker/      API（Cloudflare Worker, Hono）
   auth/          Google ログインとセッション
   youtube/       YouTube Data API の呼び出しと URL の読み取り
   sync/          定期同期（高評価・「ラン用」リスト）
-  ai/            Claude での分類（ステップ3）
+  ai/            Claude での分類・要約・クイズ作り、Gemini での文字起こし
+  review/        毎日の復習（ts-fsrs による間隔反復）
   videos/        動画と「触れた記録」の保存、共有メニューからの記録
   lib/           暗号化などの小物
 src/web/         画面（React の PWA）
@@ -37,7 +38,7 @@ test/            テスト（Workers のランタイム上で動く）
 
 ## ご自身でやっていただく準備
 
-アカウント作成、鍵の発行、Cloudflare へのデプロイはご自身の操作になります。今の段階（ステップ1〜4）で必要なのは 1〜6 です。7 はステップ5の前で大丈夫です。
+アカウント作成、鍵の発行、Cloudflare へのデプロイはご自身の操作になります。全部使うには 1〜7 が必要です。6 と 7 がなくても、同期・記録・一覧・Takeout の取り込みは動きます（分類と要約だけが止まります）。
 
 ### 1. Google Cloud（ログインと YouTube の読み取り）
 
@@ -129,7 +130,7 @@ YouTube アプリで動画の「共有」→「YT学習に記録」を押すと�
 
 ### 7. Gemini（ステップ5から）
 
-[Google AI Studio](https://aistudio.google.com/) で API キーを作り、`npx wrangler secret put GEMINI_API_KEY` で登録する。
+[Google AI Studio](https://aistudio.google.com/) で API キーを作り、`npx wrangler secret put GEMINI_API_KEY` で登録する。モデルは `wrangler.jsonc` の `GEMINI_MODEL`（既定 `gemini-3.8-flash`）で変えられます。YouTube の URL 入力はプレビュー機能で、無料枠の入出力は Google の改善に使われる場合があります。
 
 ## 手元で動かす
 
@@ -149,6 +150,21 @@ npm run dev                      # http://localhost:8787 を開く
 - 初回の高評価 1,000 件は 1 回の同期で 200 本ずつ分類し、数回の同期で終わります。費用は 1,000 本で数セント程度の見込みです
 - `ANTHROPIC_API_KEY` が未登録の間は分類だけ止まり、同期と記録はそのまま動きます
 
+## 要約とクイズのしくみ
+
+1. **対象を選ぶ:** エンジニア系で、直近 30 日に高評価・「ラン用」・記録のどれかで触れた、1 分〜2 時間の動画。Takeout の履歴だけで入った動画は自動では要約しません（動画の画面の「今すぐ要約する」なら可能）
+2. **文字起こし:** Gemini に YouTube の URL を渡し、時刻付きで書き起こしてもらう。公開動画のみ。無料枠は 1 日 8 時間分
+3. **要約とクイズ:** 文字起こしを Claude Sonnet 5.5 に 1 回渡し、3 行要約・章ごとの要点（時刻付き）・学べる概念・概念ごとの問題 1〜3 問・次に学ぶとよいことを、決まった形の JSON で受け取る。問題は文字起こしに書いてあることだけで答えられるものにしている
+4. **復習:** 問題は翌日の朝 4 時（日本時間）から出題。1 日 5 問、同じ概念は 1 日 1 問まで。「分からない／自信ない／分かる／簡単」の自己評価で、FSRS（ts-fsrs）が次の出題日を決める。記述式は Claude が「合格／惜しい／不合格」で採点し、それを参考に自己評価する
+
+**費用の上限:** 自動の要約は月 60 本まで（`wrangler.jsonc` の `SUMMARY_MONTHLY_LIMIT`）。1 本あたり約 $0.06 なので月 $4 前後、分類と採点を足しても $10 に収まる見込みです。念のため Anthropic Console 側でも上限 $10 を設定してください（準備 6）。Claude Sonnet 5.5 が安全上の理由で要約を断ったときは、サーバー側で別のモデルが引き継ぐ設定（server-side fallback）にしています。
+
+定期実行は 2 本です。毎時 0 分（4 時間ごと）に同期と分類、その 30 分後に要約を 1 回 3 本まで行います。
+
+## 次の動画
+
+高評価・「ラン用」・記録した動画の概要欄にある YouTube 動画のリンクを拾い、まだ見ていないものだけを「最近」タブの「次に見る動画」に出します（1 本の動画から最大 8 本、削除済みの動画は除く）。「候補から外す」で消せます。
+
 ## API の一覧
 
 | メソッド | パス | 認証 | 内容 |
@@ -163,6 +179,15 @@ npm run dev                      # http://localhost:8787 を開く
 | PATCH | `/api/videos/:id/category` | セッション | 分類を手で直す（`{"major", "minor", "applyToChannel"}`） |
 | POST | `/api/classify` | セッション | 未分類の動画だけ今すぐ分類する |
 | GET | `/api/takeout` | セッション | 前回の Takeout 取り込み結果 |
+| GET | `/api/videos/:id` | セッション | 動画の詳細・要約・概念・概要欄の動画 |
+| POST | `/api/videos/:id/summarize` | セッション | その動画を今すぐ文字起こしして要約する |
+| POST | `/api/summarize` | セッション | 自動要約の対象を今すぐ処理する |
+| GET | `/api/review/today` | セッション | 今日の復習（最大 5 問） |
+| POST | `/api/review/:cardId/answer` | セッション | 自己評価を記録（`{"rating": 1-4}`） |
+| POST | `/api/review/:cardId/grade` | セッション | 記述式の答えを Claude が採点（`{"answer": "..."}`） |
+| GET | `/api/mastery` | セッション | カテゴリ別の定着度（直近 30 日の正答率） |
+| GET | `/api/next` | セッション | まだ見ていない「次の動画」 |
+| POST | `/api/next/:videoId/dismiss` | セッション | 候補から外す |
 | POST | `/api/takeout/import` | セッション | 視聴履歴を最大 500 件ずつ登録（`{"entries": [{videoId, watchedAt, title, channelTitle}]}`） |
 | POST | `/api/capture` | `Bearer CAPTURE_TOKEN` | ショートカットから記録（JSON の `url`・フォーム・プレーンテキストのどれでも可） |
 

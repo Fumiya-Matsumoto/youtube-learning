@@ -21,11 +21,16 @@
       "migrations_dir": "migrations"
     }
   ],
-  // 4 時間ごとに高評価と「ラン用」リストを同期する（UTC 指定。日本時間では 1, 5, 9, 13, 17, 21 時）
-  "triggers": { "crons": ["0 */4 * * *"] },
+  // UTC 指定。1 つ目：4 時間ごとに同期と分類（日本時間 1, 5, 9, 13, 17, 21 時）
+  // 2 つ目：その 30 分後に要約とクイズ作り（src/worker/jobs.ts の SUMMARY_CRON と同じ値にする）
+  "triggers": { "crons": ["0 */4 * * *", "30 */4 * * *"] },
   "vars": {
     // 同期する自作プレイリストの名前
-    "RUN_PLAYLIST_TITLE": "ラン用"
+    "RUN_PLAYLIST_TITLE": "ラン用",
+    // 文字起こしに使う Gemini のモデル
+    "GEMINI_MODEL": "gemini-3.8-flash",
+    // 1 か月に自動で要約する本数の上限（Claude の費用を月 $10 に収めるため）
+    "SUMMARY_MONTHLY_LIMIT": "60"
   }
   // 秘密の値（GOOGLE_CLIENT_SECRET など）はここに書かず、`wrangler secret put` で登録する
 }

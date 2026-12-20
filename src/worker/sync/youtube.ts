@@ -1,6 +1,7 @@
 import type { Env } from "../env";
 import { getGoogleAccessToken } from "../auth/google";
 import { YouTubeClient } from "../youtube/client";
+import { extractNextVideos } from "../videos/next";
 import {
   getSyncState,
   recordEvents,
@@ -20,6 +21,7 @@ export interface SyncResult {
   runPlaylistAdded: number;
   runPlaylistFound: boolean;
   metadataFetched: number;
+  nextVideosAdded: number;
   error?: string;
 }
 
@@ -36,6 +38,7 @@ export async function syncYouTube(env: Env, nowMs = Date.now()): Promise<SyncRes
     runPlaylistAdded: 0,
     runPlaylistFound: false,
     metadataFetched: 0,
+    nextVideosAdded: 0,
   };
   try {
     const yt = new YouTubeClient(await getGoogleAccessToken(env, nowMs));
@@ -71,6 +74,7 @@ export async function syncYouTube(env: Env, nowMs = Date.now()): Promise<SyncRes
     }
 
     result.metadataFetched = await fetchMissingMetadata(env, yt, nowMs);
+    result.nextVideosAdded = await extractNextVideos(env, yt, nowMs);
   } catch (err) {
     result.error = err instanceof Error ? err.message : String(err);
     console.error("YouTube sync failed", err);

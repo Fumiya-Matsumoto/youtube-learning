@@ -3,6 +3,9 @@ import { apiGet, apiPost, type Me, UnauthorizedError } from "./api";
 import { CategoriesView } from "./CategoriesView";
 import { Home } from "./Home";
 import { SettingsView } from "./SettingsView";
+import { NavContext } from "./nav";
+import { ReviewView } from "./ReviewView";
+import { VideoDetail } from "./VideoDetail";
 
 type State =
   | { kind: "loading" }
@@ -13,6 +16,17 @@ type State =
 export function App() {
   const [state, setState] = useState<State>({ kind: "loading" });
   const [tab, setTab] = useState<"home" | "categories" | "settings">("home");
+  const [overlay, setOverlay] = useState<{ kind: "video"; id: string } | { kind: "review" } | null>(null);
+  const nav = {
+    openVideo: (id: string) => {
+      setOverlay({ kind: "video", id });
+      window.scrollTo(0, 0);
+    },
+    openReview: () => {
+      setOverlay({ kind: "review" });
+      window.scrollTo(0, 0);
+    },
+  };
 
   useEffect(() => {
     const loginError = new URLSearchParams(location.search).get("login_error") ?? undefined;
@@ -52,17 +66,31 @@ export function App() {
             </a>
           </section>
         )}
-        {state.kind === "signedIn" && (tab === "home" ? <Home me={state.me} /> : tab === "categories" ? <CategoriesView /> : <SettingsView />)}
+        {state.kind === "signedIn" && (
+          <NavContext.Provider value={nav}>
+            {overlay?.kind === "video" ? (
+              <VideoDetail key={overlay.id} id={overlay.id} onBack={() => setOverlay(null)} />
+            ) : overlay?.kind === "review" ? (
+              <ReviewView onDone={() => setOverlay(null)} />
+            ) : tab === "home" ? (
+              <Home me={state.me} />
+            ) : tab === "categories" ? (
+              <CategoriesView />
+            ) : (
+              <SettingsView />
+            )}
+          </NavContext.Provider>
+        )}
       </main>
       {state.kind === "signedIn" && (
         <nav className="tabbar">
-          <button type="button" className={tab === "home" ? "active" : ""} onClick={() => setTab("home")}>
+          <button type="button" className={tab === "home" ? "active" : ""} onClick={() => { setTab("home"); setOverlay(null); }}>
             最近
           </button>
-          <button type="button" className={tab === "categories" ? "active" : ""} onClick={() => setTab("categories")}>
+          <button type="button" className={tab === "categories" ? "active" : ""} onClick={() => { setTab("categories"); setOverlay(null); }}>
             カテゴリ
           </button>
-          <button type="button" className={tab === "settings" ? "active" : ""} onClick={() => setTab("settings")}>
+          <button type="button" className={tab === "settings" ? "active" : ""} onClick={() => { setTab("settings"); setOverlay(null); }}>
             設定
           </button>
         </nav>
