@@ -7,13 +7,11 @@ export const GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token";
 /**
  * 1 回のログインでまとめてもらう権限。
  * - youtube.readonly: 高評価と自分の再生リストを読む
- * - drive.readonly: Takeout の書き出しファイルをドライブから読む（ステップ4で使う）
  */
 export const GOOGLE_SCOPES = [
   "openid",
   "email",
   "https://www.googleapis.com/auth/youtube.readonly",
-  "https://www.googleapis.com/auth/drive.readonly",
 ];
 
 export interface GoogleTokenResponse {
