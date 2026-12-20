@@ -57,13 +57,11 @@ test/            テスト（Workers のランタイム上で動く）
 ### 1. Google Cloud（ログインと YouTube の読み取り）
 
 1. [Google Cloud Console](https://console.cloud.google.com/) で新しいプロジェクトを作る（例：`youtube-learning`）
-2. 「API とサービス」→「ライブラリ」で次の 2 つを有効にする
-   - YouTube Data API v3
-   - Google Drive API（ステップ4で Takeout のファイルを読むため）
+2. 「API とサービス」→「ライブラリ」で **YouTube Data API v3** を有効にする
 3. 「Google Auth Platform」（OAuth 同意画面）を設定する
    - アプリ名と自分のメールアドレスを入れる
    - 「対象（Audience）」で公開対象を **Personal（個人用）** にする。テスト状態のままだと 7 日ごとに再ログインが必要になる
-   - 「データアクセス（スコープ）」に次を追加する：`openid`、`email`、`.../auth/youtube.readonly`、`.../auth/drive.readonly`
+   - 「データアクセス（スコープ）」に次を追加する：`openid`、`.../auth/userinfo.email`、`.../auth/youtube.readonly`（読み取りだけ。Google ドライブへの権限は求めません）
 4. 「クライアント」→「クライアントを作成」で種類を **ウェブ アプリケーション** にし、「承認済みのリダイレクト URI」に次を入れる
    - `http://localhost:8787/auth/callback`（手元で動かす用）
    - `https://youtube-learning.<あなたのサブドメイン>.workers.dev/auth/callback`（デプロイ後の URL。手順2の最後で分かる）
